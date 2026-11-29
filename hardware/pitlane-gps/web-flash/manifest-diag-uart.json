@@ -1,6 +1,6 @@
 {
   "name": "PITLANE GPS — ДИАГНОСТИКА UART (сырые байты GPS)",
-  "version": "diag-1",
+  "version": "diag-2",
   "new_install_prompt_erase": false,
   "builds": [
     {
