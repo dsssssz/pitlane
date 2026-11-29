@@ -45,6 +45,14 @@
   </esp-web-install-button>
   <p class="muted">Отладочная сборка комплекта: соединение с сервером БЕЗ проверки сертификата, подробный лог в «Logs &amp; Console».
   Только чтобы понять, сертификат мешает или сеть. После проверки прошейте обычный «комплект».</p>
+  <h2 style="font-size:17px">Диагностика UART (GPS-модуль не отвечает)</h2>
+  <esp-web-install-button manifest="manifest-diag-uart.json">
+    <button slot="activate" style="background:#fff;color:#000">Диагностика UART</button>
+    <span slot="unsupported">Этот браузер не поддерживает Web Serial — нужен Chrome/Edge на компьютере.</span>
+    <span slot="not-allowed">Нужна страница по HTTPS.</span>
+  </esp-web-install-button>
+  <p class="muted">Без Wi-Fi и BLE. Слушает GPIO20/21 на всех скоростях, печатает сырые байты от GPS-модуля, шлёт запрос версии и
+  проверяет уровни линий. После прошивки откройте «Logs &amp; Console» — каждые ~30 с строка «ВЕРДИКТ: …». Потом прошейте обычный «комплект» (с «стереть устройство»).</p>
   <p class="muted">Прошить с iPhone нельзя (в iOS нет Web Serial) — нужен один раз компьютер; дальше всё настраивается с телефона.</p>
   <p class="muted">Если порт не появляется: зажмите кнопку BOOT, нажмите RESET (или переподключите USB), отпустите BOOT — и повторите.</p>
   <p class="muted">Исходники: <code>hardware/pitlane-gps/</code> в репозитории pitlane.</p>

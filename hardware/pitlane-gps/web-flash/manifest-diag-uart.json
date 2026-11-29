@@ -1,0 +1,16 @@
+{
+  "name": "PITLANE GPS — ДИАГНОСТИКА UART (сырые байты GPS)",
+  "version": "diag-1",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [
+        {
+          "path": "pitlane-gps-diag-uart.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}
