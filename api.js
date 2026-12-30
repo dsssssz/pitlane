@@ -170,6 +170,16 @@ function pilotHeaders() {
   return h;
 }
 
+// The old Worker returns an array even when it ignores board=2. Never
+// interpret that as permission to display unverified legacy rows.
+function ratingResponse(data) {
+  if (Array.isArray(data)) return { status: 'verification_unavailable', rows: [] };
+  if (!Array.isArray(data?.rows)) throw new Error('Invalid rating response');
+  if (data.status === 'verification_unavailable') return { status: data.status, rows: [] };
+  if (data.status !== 'active') throw new Error('Unknown rating status');
+  return data;
+}
+
 async function remote(path, opts = {}) {
   const base = apiBase();
   if (!base) return null;
@@ -429,16 +439,16 @@ export const api = {
     return remoteKeep('/pulse/' + encodeURIComponent(id) + '/like', { method: 'POST', body: JSON.stringify(body) });
   },
   /** v84: global straight-line board for a discipline (0-100, 100-200, 402m…). */
-  async listDrag(disc, { car, weather, cls, city, strict, signal } = {}) {
+  async listDrag(disc, { car, cls, city, strict, signal } = {}) {
     let path = '/tops/drag/' + encodeURIComponent(disc);
     const q = [];
     if (cls === 'c') q.push('cls=c'); // v118: зачёт C (телефон)
     if (car) q.push('car=' + encodeURIComponent(car));
     if (city) q.push('city=' + encodeURIComponent(city)); // v234
-    if (weather === 'dry' || weather === 'damp' || weather === 'wet') q.push('weather=' + weather);
+    if (strict) q.push('board=2');
     if (q.length) path += '?' + q.join('&');
     const rows = await remote(path, { signal });
-    if (strict && !Array.isArray(rows)) throw new Error('board unavailable');
+    if (strict) return ratingResponse(rows);
     return Array.isArray(rows) ? rows : [];
   },
   async addDrag(disc, row) {
@@ -449,8 +459,9 @@ export const api = {
   async listLapBoard(trackId, weather, cls, { strict, signal } = {}) {
     let path = '/tops/lap/' + encodeURIComponent(trackId) + '?avatars=1' + (cls === 'c' ? '&cls=c' : '');
     if (weather === 'dry' || weather === 'damp' || weather === 'wet') path += '&weather=' + weather;
+    if (strict) path += '&board=2';
     const rows = await remote(path, { signal });
-    if (strict && !Array.isArray(rows)) throw new Error('board unavailable');
+    if (strict) return ratingResponse(rows);
     return Array.isArray(rows) ? rows : [];
   },
   /** v84: Paddock posts of the last 24 h, most liked first (no images). */

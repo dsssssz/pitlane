@@ -1,3 +1,4 @@
+import { personalLaps } from './rating-history.js';
 const DUELS_OFF = true; // v197: дуэли полностью убраны с сайта (код сервера не трогаем)
 const TEAMS_OFF = true; // v198: команды/экипажи/комнаты убраны с сайта
 import {
@@ -1134,9 +1135,7 @@ function canPublishTop(gq, flags) {
   if (fl.includes('teleport') || fl.includes('speed') || fl.includes('sim')) return false;
   if (simOnProd()) return false; // v89: simulator never writes to production tops
   const q = gq?.gpsQ || gq;
-  const allowC = document.getElementById('topValidOnly')?.checked === false;
   if (q === 'A' || q === 'B') return true;
-  if (q === 'C' && allowC) return true;
   return false;
 }
 // v89: these listeners used to sit inside canPublishTop (registered again on every publish check)
@@ -3148,7 +3147,8 @@ function rejectText(res) {
 function topVerdict(res) {
   if (res?.code === 'chip_unverified') return 'Личный результат · подтверждение чипа недоступно';
   if (res && res.ok && res.cls === 'c') return 'телефон · справочно';
-  if (Array.isArray(res) || (res && res.ok)) return 'в топе · проверено сервером';
+  if (res?.ok && res.verified === true && res.stored === true) return 'в топе · проверено сервером';
+  if (Array.isArray(res) || res?.ok) return 'Личный результат · без подтверждения чипа';
   return rejectText(res);
 }
 
@@ -3664,7 +3664,7 @@ window.__rd178 = (ph = 'live', v = 0) => { try { openRunDrive(ph); rdPhase(ph); 
 function rdBadge(tp) {
   const b = document.getElementById('rdBadge');
   if (!b) return;
-  const topOk = /в топе · проверено|в зачёте C · телефон/.test(run.topMsg || '');
+  const topOk = /в топе · проверено/.test(run.topMsg || '');
   let text; let q;
   if (tp.src === 'phone') { text = 'телефон · справочно ≈'; q = 'C'; }
   else if (tp.src === 'sim') { text = 'симулятор · не в топ'; q = 'off'; }
@@ -3691,7 +3691,7 @@ function rdTrust(tp) {
   const el = run.trustEl;
   if (el && Number.isFinite(el.slope)) chips.push(`уклон ${el.slope > 0 ? '+' : ''}${el.slope.toFixed(1)}%`);
   for (const c of chips) box.appendChild(padEl('span', 'rd-tr', c));
-  if (/в топе · проверено|в зачёте C · телефон/.test(run.topMsg || '')) box.appendChild(padEl('span', 'rd-tr ok', 'проверено'));
+  if (/в топе · проверено/.test(run.topMsg || '')) box.appendChild(padEl('span', 'rd-tr ok', 'проверено'));
   box.hidden = !chips.length;
 }
 function wifiNote() {
@@ -3990,7 +3990,7 @@ function needLogin(msg) {
 
 async function publishGps(v0100, v100200, v200300) {
   try { _lastRunTrace = { type: 'drag', trace: packTrace(rawSince(run.rawSeq0 || 0)) }; } catch (_) {}
-  if (needLogin('GPS-замер сохранён на устройстве. В топ — после входа.')) {
+  if (!currentUser() || runClassOf(rawSince(run.rawSeq0 || 0)) === 'c') {
     const rec0 = state.meas[state.carId] || {};
     if (v0100 != null) rec0.v0100 = Number(v0100.toFixed(2));
     if (v100200 != null) rec0.v100200 = Number(v100200.toFixed(2));
@@ -3998,6 +3998,7 @@ async function publishGps(v0100, v100200, v200300) {
     state.meas[state.carId] = rec0;
     try {
       const gq0 = gpsQualityFromStraightRun();
+      if (runClassOf(rawSince(run.rawSeq0 || 0)) !== 'ab') gq0.gpsQ = 'C';
       foldPassportGps({
         v0100: v0100 != null ? Number(v0100.toFixed(2)) : null,
         v100200: v100200 != null ? Number(v100200.toFixed(2)) : null,
@@ -4011,8 +4012,8 @@ async function publishGps(v0100, v100200, v200300) {
       const tp = tracePassport(rawSince(run.rawSeq0 || 0));
       rec0.pass0100 = { ...tp, top: false };
       save();
-      setRunText('runDriveMsg', 'Паспорт: ' + passportLine(tp) + ' · в топ — после входа');
-      run.topMsg = 'в топ — после входа';
+      setRunText('runDriveMsg', 'Паспорт: ' + passportLine(tp) + ' · личный результат · на устройстве');
+      run.topMsg = 'личный результат · на устройстве';
       wifiShare(buildSharePayload({
         type: '0-100',
         time: Number(rec0.v0100).toFixed(2) + ' с',
@@ -4061,7 +4062,7 @@ async function publishGps(v0100, v100200, v200300) {
       });
       _topSubmitP = pSub.catch(() => null);
       const res = await pSub;
-      valid = Array.isArray(res) || !!(res && res.ok);
+      valid = !!(res?.ok && res.verified === true && res.stored === true);
       if (valid) { chalAfterRun('0-100'); funnelEv('run', 'once'); } // v280
       { const w = wxFromRes(res); if (w) { rec.wx = w; showRunWx(w); } else showRunWx(null); } // v128
       const msg = topVerdict(res);
@@ -5057,7 +5058,7 @@ async function completeLapRun(how, atTs, gsnap) {
       type: 'lap',
       time: tStr,
       trackName: tr?.name || trackId,
-      valid: topOk,
+      valid: false, // share opens before an asynchronous admission decision
       car: currentCar().name,
       nick: String(who),
       src: lapTrace?.src === 'phone' ? 'phone' : undefined, // v118: круг телефоном — зачёт C
@@ -5954,7 +5955,7 @@ function openShareCard(payload) {
       mark = q === 'C' ? 'НЕ В ТОП · Слабый GPS' : 'НЕ В ТОП';
       badge.classList.add('invalid');
       if (q === 'C') badge.classList.add('gps-c');
-      honesty = 'Слабый GPS — результат не публикуется в топах';
+      honesty = q === 'C' ? 'Слабый GPS — результат не публикуется в топах' : 'Личный результат · без подтверждения чипа';
     } else if (q === 'A') {
       mark = 'VALID · A · Честный';
       badge.classList.add('gps-a');
@@ -12600,13 +12601,14 @@ function publishDragMark(disc, sec) {
     if (!Number.isFinite(t) || t <= 0) return;
     const gq = gpsQualityFromStraightRun();
     const flags = (run.flags || []).slice(0, 8);
-    if (!(runRowValid(gq, flags) && canPublishTop(gq, flags))) return;
     const pts = rawSince(run.rawSeq0 || 0);
     const cls = runClassOf(pts);
-    if (cls === 'sim') return;
+    if (cls === 'sim' || simOnProd() || flags.some(f => ['teleport','speed','sim'].includes(f))) return;
+    if (cls === 'c' && PHONE_NO_DISCS.includes(disc)) return;
+    if (cls !== 'c' && !(runRowValid(gq, flags) && canPublishTop(gq, flags))) return;
     // v85: personal bests on device — feeds the home hero card. v118: телефон — отдельно, с меткой C (не «A/B»)
     try { recordLocalDragBest(currentCar()?.id, disc, t, cls === 'c' ? 'C' : gq.gpsQ); } catch (_) {}
-    if (cls === 'c' && PHONE_NO_DISCS.includes(disc)) return; // телефон эти отметки не меряет — сервер не примет
+    if (cls === 'c') return; // local only
     if (disc === '0-100') return; // server copy goes via /tops/straight (mirrored)
     if (!isRemoteApi() || !currentUser()) return;
     const car = pickedCar(); if (!car) return; // v279: без выбранной машины — не в топ
@@ -12682,18 +12684,13 @@ async function renderTrackHistory(trackId0, { hud } = {}) {
   if (seq !== _thSeq) return null;
   const lineEl = document.getElementById('thLine'); const list = document.getElementById('thList'); const note = document.getElementById('thNote'); const chart = document.getElementById('thChart');
   list.replaceChildren(); chart.replaceChildren(); chart.hidden = true;
-  let laps = h?.laps || [];
-  let local = false;
-  if (!laps.length && !h) {
-    // не вошёл / офлайн — только свои круги с устройства, без места в топе
-    laps = (state.laps?.[trackId] || []).filter((l) => Number.isFinite(l.ms)).map((l) => ({ t: l.t, ms: l.ms, at: l.at, weather: l.weather, wx: l.wx })).sort((a, b) => (a.at || 0) - (b.at || 0));
-    local = laps.length > 0;
-  }
-  const sum = h ? thSummary(h) : '';
-  lineEl.textContent = sum + (sum && cls === 'c' ? ' · зачёт C' : '');
+  const laps = personalLaps(h?.laps || [], state.laps?.[trackId]);
+  const local = laps.some(l => l.localOnly);
+  const sum = h?.overall ? 'Архив · ' + thSummary(h) : '';
+  lineEl.textContent = sum + (sum && cls === 'c' ? ' · телефон' : '');
   lineEl.hidden = !sum;
   if (!laps.length) {
-    note.textContent = h ? 'Зачтённых кругов нет. Проедь круг по GPS.' : 'Войди и проедь круг по GPS.';
+    note.textContent = h ? 'Здесь ещё нет твоих зачтённых кругов. Личные круги сохраняются на устройстве.' : 'Личные круги сохраняются на устройстве. Войди для просмотра архива.';
     card.classList.add('is-empty');
     return h;
   }
@@ -12702,13 +12699,13 @@ async function renderTrackHistory(trackId0, { hud } = {}) {
   laps.slice().reverse().slice(0, 12).forEach((l) => {
     const li = padEl('li', 'th-row' + (l.ms === best ? ' is-pb' : ''));
     const left = padEl('div', 'th-l');
-    left.append(padEl('b', 'th-t', fmtLapTime(l.ms)), padEl('span', 'th-d', [thFmtDate(l.at), thWxShort(l)].filter(Boolean).join(' · ')));
+    left.append(padEl('b', 'th-t', fmtLapTime(l.ms)), padEl('span', 'th-d', [l.localOnly ? 'Личный' : 'Архив', thFmtDate(l.at), thWxShort(l)].filter(Boolean).join(' · ')));
     const dlt = l.ms === best ? 'лучший' : '+' + ((l.ms - best) / 1000).toFixed(2).replace('.', ',');
     li.append(left, padEl('span', 'th-delta', dlt));
     list.appendChild(li);
   });
   thChart(chart, laps);
-  note.textContent = local ? 'Круги с этого устройства. Место в топе и срез машины — после входа.' : (laps.length > 12 ? `Показаны последние 12 из ${laps.length}.` : '');
+  note.textContent = local ? 'Личные круги с устройства не влияют на место в архиве.' : (laps.length > 12 ? `Показаны последние 12 из ${laps.length}.` : '');
   if (hud) {
     const hl = document.getElementById('lapDriveHist');
     if (hl && sum) { hl.textContent = sum; hl.hidden = false; }
@@ -15465,11 +15462,12 @@ async function topsLoadRows(sel, cls) {
     }
     const job = pendingBoard;
     try {
-      raw = { rows: await job.request, at: Date.now() };
+      raw = { ...await job.request, at: Date.now() };
       if (job.controller.signal.aborted) throw new Error('obsolete');
       boardCache.set(key, raw);
     } finally { if (pendingBoard === job) pendingBoard = null; }
   }
+  if (raw.status === 'verification_unavailable') return null;
   const eligible = raw.rows.filter(r => r?.verified === true && r.chip === 1 && r.src === 'ext' &&
     r.gps && r.valid === true && ['A','B'].includes(r.gpsQ) && r.cls !== 'c' && (wx === 'all' || r.weather === wx));
   populateTopModelFilter(eligible);
@@ -15735,10 +15733,16 @@ async function renderTopsBoard() {
     return;
   } finally { if (seq === _topsBoardSeq) ol.removeAttribute('aria-busy'); }
   if (seq !== _topsBoardSeq) return;
+  if (rows === null) {
+    stateRow('Публичный зачёт приостановлен',
+      'Проверка чипа временно недоступна. Личные результаты остаются в журнале. Телефон — только для справки.',
+      'Мой журнал', () => goToView('history'));
+    return;
+  }
   if (!rows.length) {
     const filtered = topsActiveLine();
     stateRow(filtered ? 'Нет совпадений' : 'Нет подтверждённых результатов',
-      filtered ? 'Попробуй убрать ограничения.' : 'Телефон — только для личных замеров. Для рейтинга нужен подтверждённый чип. Публикация приостановлена.',
+      filtered ? 'Попробуй убрать ограничения.' : 'Телефон — только для личных замеров. Для рейтинга нужен подтверждённый чип.',
       filtered ? 'Сбросить фильтры' : 'Как подключить чип', filtered ? t72ResetQuick : () => window.__gps61.open());
     return;
   }
@@ -17568,7 +17572,7 @@ async function shareStampSync(payload) {
   const t = parseFloat(String(payload.time || '').replace(',', '.'));
   if (!_shareOwn || isLap || payload.ghost || payload.src === 'sim' || payload.valid === false || !(t > 0) || !currentUser() || !isRemoteApi()) return;
   const r = await api.stampMake(payload.type, t).catch(() => null);
-  if (_sharePayload !== payload || !r || !r.stamp) return; // нет записи на сервере — печати нет
+  if (_sharePayload !== payload || r?.stamp?.verified !== true) return; // нет записи на сервере — печати нет
   _shareStamp = r.stamp;
   el.innerHTML = stampSvg(r.stamp, 'c');
   el.hidden = false;
@@ -17583,7 +17587,10 @@ async function openStampSheet(code) {
   const r = await api.stampGet(code).catch(() => null);
   const s = r && r.stamp;
   box.replaceChildren(x, padEl('p', 'chal-k', 'ПРОВЕРКА ПЕЧАТИ · ' + stampCode(String(code).toUpperCase())));
-  if (!s) { box.appendChild(padEl('p', 'chal-msg', 'Кода нет на сервере PITLANE — печать не подтверждена.')); return; }
+  if (s?.verified !== true) {
+    box.appendChild(padEl('p', 'chal-msg', s ? 'Запись в архиве. Подлинность устройства не подтверждена.' : 'Печать не подтверждена.'));
+    return;
+  }
   const fig = padEl('div', 'stamp-fig'); fig.innerHTML = stampSvg(s, 'v'); box.appendChild(fig);
   box.appendChild(padEl('p', 'chal-msg stamp-ok', 'Запись есть на сервере PITLANE: замер прошёл серверную проверку.'));
   const dl = padEl('dl', 'stamp-dl');
@@ -17736,17 +17743,17 @@ function rcClose() {
 async function rcVerdict() {
   const rc = run.rc; if (!rc) return;
   rc.pending = false;
-  rc.ver = /в топе · проверено|в зачёте C · телефон/.test(run.topMsg || '');
+  rc.ver = /в топе · проверено/.test(run.topMsg || '');
   try { const w = cleanWx((state.meas[state.carId] || {}).wx); if (w && rc.splits.length) rc.wx = w; } catch (_) {}
   if (_rc === rc) rcRender();
   const s0100 = rc.splits.find((s) => s.k === '0-100');
   if (rc.ver && s0100 && rc.gps.src !== 'sim' && currentUser() && isRemoteApi() && !rc.stamp) {
     const r = await api.stampMake('0-100', s0100.sec).catch(() => null);
-    if (r && r.stamp) { rc.stamp = r.stamp; save(); if (_rc === rc) rcRender(); }
+    if (r?.stamp?.verified === true) { rc.stamp = r.stamp; save(); if (_rc === rc) rcRender(); }
   }
 }
 function rcFromSlip(sl) {
-  if (sl.rc) return sl.rc;
+  if (sl.rc) return { ...sl.rc, ver: false, stamp: null, pending: false }; // no live proof in archived cards
   const splits = [];
   if (Number(sl.v0100) > 0) splits.push({ k: '0-100', sec: Number(sl.v0100), v: null, d: null });
   if (Number(sl.v100200) > 0) splits.push({ k: '100-200', sec: Number(sl.v100200), v: null, d: null });

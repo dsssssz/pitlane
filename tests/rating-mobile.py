@@ -30,9 +30,11 @@ def route(r):
             delayed.append(r)
             return
         if mode == 'rows':
-            return r.fulfill(json=samples + [dict(samples[0], chip=0, t=1),dict(samples[1], gpsQ='C', t=1)], headers=headers)
+            return r.fulfill(json={'status':'active','rows':samples + [dict(samples[0], chip=0, t=1), dict(samples[1], gpsQ='C', t=1)]}, headers=headers)
+        if mode == 'paused':
+            return r.fulfill(json={'status':'verification_unavailable','rows':[]}, headers=headers)
         if mode == 'empty':
-            return r.fulfill(json=[], headers=headers)
+            return r.fulfill(json={'status':'active','rows':[]}, headers=headers)
     if '/auth/config' in url:
         return r.fulfill(json={'telegram':True,'sms':False,'telegramBotId':123456}, headers=headers)
     r.fulfill(status=503, json={}, headers=headers)
@@ -48,15 +50,27 @@ with sync_playwright() as pw:
         page.screenshot(path=out / (name+'.png'))
         print(name, calls, errors, flush=True)
     loc = page.locator
+    page.add_init_script("""if (!localStorage.getItem('pitlane-v1')) localStorage.setItem('pitlane-v1', JSON.stringify({
+      trackId:'sochi', laps:{sochi:[{ms:122345, at:1700000000000, how:'gate'}]}
+    }))""")
     page.goto(site)
     page.get_by_text('Пропустить',exact=True).first.click(timeout=10000)
     loc('[data-n3=tops]').click()
     loc('#topsBoard button').wait_for()
     shot('error')
-    assert calls == ['drag/0-100']
+    assert calls == ['drag/0-100?board=2']
     assert 'Повторить' in loc('#topsBoard').inner_text()
-    mode = 'empty'
+    mode = 'paused'
     loc('#topsBoard button').click()
+    page.get_by_text('Публичный зачёт приостановлен').wait_for()
+    shot('paused')
+    loc('#topsBoard button').click()
+    loc('#view-history.active').wait_for()
+    assert page.evaluate("JSON.parse(localStorage.getItem('pitlane-v1')).laps.sochi[0].ms") == 122345
+    assert '2:02.34Личный' in loc('#thList').text_content(), loc('#thList').text_content()
+    loc('[data-n3=tops]').click()
+    mode = 'empty'
+    loc('#boardEvent').select_option('0-60')
     page.get_by_text('Нет подтверждённых результатов').wait_for()
     shot('empty')
     mode = 'delay'
@@ -99,7 +113,7 @@ with sync_playwright() as pw:
     loc('#topsShow').click()
     loc('[data-board=drag]').click()
     assert loc('#boardEvent').input_value() == '402m'
-    assert calls.count('drag/402m') == 1
+    assert calls.count('drag/402m?board=2') == 1
     loc('[data-n3=zamer]').click()
     loc('#z61Chip').click()
     loc('#gps61').wait_for()

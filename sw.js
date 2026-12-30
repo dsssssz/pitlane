@@ -2,7 +2,7 @@ const CACHE = 'pitlane-v352';
 const GLB_CACHE = 'pitlane-glb-v2';
 const THREE_CACHE = 'pitlane-three-v1';
 
-const BUILD = /*BUILD*/["./b/app-LFWJ5TY7.js","./b/chunk-BFPWYHFM.js","./b/chunk-QSGXHJ3S.js","./b/chunk-WOT6VMZA.js","./b/chunk-XFCFYOWB.js","./styles-D0FA7643.css"]/*END*/;
+const BUILD = /*BUILD*/["./b/app-6S3Z37DJ.js","./b/chunk-BFPWYHFM.js","./b/chunk-QSGXHJ3S.js","./b/chunk-WOT6VMZA.js","./b/chunk-XFCFYOWB.js","./styles-D0FA7643.css"]/*END*/;
 const CORE = [
   ...BUILD,
   './',
