@@ -3,12 +3,13 @@
  * POST /stamp {disc,t} (auth): ищет строку пилота с этим временем на доске A/B или C. Нет — 409 no_run.
  * GET /stamp/<code> — публично, только чтение. KV: stamp:<code>, stampof:<pid>:<disc>:<t> (идемпотентно).
  */
+import { hasDeviceProof } from './board-access.js';
 import { CHAL_DISCS } from './chal.js';
 const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const STAMP_RE = /^[2-9A-HJ-NP-Z]{8}$/;
 const TTL = 3 * 365 * 86400;
 function newCode() { const a = new Uint8Array(8); crypto.getRandomValues(a); return [...a].map((x) => ABC[x % ABC.length]).join(''); }
-const pub = (s) => ({ code: s.code, disc: s.disc, t: s.t, cls: s.cls, src: s.src, car: s.car, at: s.at, nick: s.nick, pn: s.pn ?? null, verified: true });
+const pub = (s) => ({ code: s.code, disc: s.disc, t: s.t, cls: s.cls, src: s.src, car: s.car, at: s.at, nick: s.nick, pn: s.pn ?? null, verified: hasDeviceProof(s) });
 export async function stampRoute({ req, env, path, pilot, headers, ip, h }) {
   if (path !== '/stamp' && !path.startsWith('/stamp/')) return null;
   if (req.method === 'GET') {
@@ -37,6 +38,7 @@ export async function stampRoute({ req, env, path, pilot, headers, ip, h }) {
     if (row) break;
   }
   if (!row) return h.json({ error: 'замер не найден в зачёте', code: 'no_run' }, 409, headers);
+  if (!hasDeviceProof(row)) return h.json({ error: 'Проверка устройства недоступна', code: 'chip_unverified' }, 409, headers);
   const t2 = Math.round(Number(row.t) * 100) / 100;
   const ofKey = `stampof:${pilot.id}:${disc}:${t2}`;
   const had = await env.PITLANE.get(ofKey);

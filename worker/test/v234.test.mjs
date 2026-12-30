@@ -1,5 +1,5 @@
 // v234: город пилота и фильтр топов по городу — node test/v234.test.mjs
-import rawWorker, { sanitizeCity } from '../src/index.js';
+import rawWorker, { sanitizeCity } from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { dragBody } from './traces.mjs';

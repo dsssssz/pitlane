@@ -1,3 +1,4 @@
+import { personalLaps } from './rating-history.js';
 const DUELS_OFF = true; // v197: дуэли полностью убраны с сайта (код сервера не трогаем)
 const TEAMS_OFF = true; // v198: команды/экипажи/комнаты убраны с сайта
 import {
@@ -1134,9 +1135,7 @@ function canPublishTop(gq, flags) {
   if (fl.includes('teleport') || fl.includes('speed') || fl.includes('sim')) return false;
   if (simOnProd()) return false; // v89: simulator never writes to production tops
   const q = gq?.gpsQ || gq;
-  const allowC = document.getElementById('topValidOnly')?.checked === false;
   if (q === 'A' || q === 'B') return true;
-  if (q === 'C' && allowC) return true;
   return false;
 }
 // v89: these listeners used to sit inside canPublishTop (registered again on every publish check)
@@ -1144,6 +1143,7 @@ document.getElementById('topWeatherChips')?.addEventListener('click', (e) => {
   const btn = e.target?.closest?.('.wx-chip');
   if (!btn?.dataset?.wx) return;
   setTopsWeatherFilter(btn.dataset.wx, { user: true });
+  void renderTopsBoard();
   void renderTops();
 });
 document.addEventListener('click', (e) => {
@@ -1187,7 +1187,8 @@ function populateTopModelFilter(allRows) {
   const cur = sel.value;
   const names = [...new Set((allRows || []).map((r) => String(r.car || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
   sel.innerHTML = '<option value="">все модели</option>' + names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-  if (cur && names.includes(cur)) sel.value = cur;
+  if (cur && !names.includes(cur)) sel.add(new Option(cur, cur));
+  sel.value = cur;
 }
 
 function topsGpsTip(r) {
@@ -1242,7 +1243,7 @@ function weatherLabelRu(w) {
   return '';
 }
 
-let topsWeatherFilter = 'dry'; // all | dry | damp | wet
+let topsWeatherFilter = 'all'; // all | dry | damp | wet
 let _topsWxAutoDone = false;
 
 function getTopsWeatherFilter() {
@@ -1289,7 +1290,9 @@ function pickDefaultWeatherFilter(lapRows) {
   return 'all';
 }
 
+document.querySelector('.tops-classic')?.addEventListener('toggle', () => void renderTops());
 async function renderTops() {
+  if (!document.querySelector('.tops-classic')?.open) return;
   try { void renderSessionOfDay(); } catch (_) {}
   try { void renderSectorTops(); } catch (_) {}
   const c = currentCar();
@@ -1302,14 +1305,12 @@ async function renderTops() {
   const straightRaw = await api.listStraight(c.id);
   // Fetch all lap rows first so default chip (Сухо vs Все) can see weather presence
   const lapAll = await api.listLap(trackId);
-  populateTopModelFilter([...straightRaw, ...lapAll]);
-  // v106: кольцо по умолчанию — «Сухо» (не переключаем сами); подпись — какой бакет погоды показан
-  if (!_topsWxAutoDone) setTopsWeatherFilter('dry');
+
   const wx = getTopsWeatherFilter();
   const cap = document.getElementById('topWeatherCaption');
   if (cap) {
     const WXN = { all: 'все погоды вместе', dry: 'сухо', damp: 'сыро', wet: 'мокро' };
-    cap.textContent = 'Показаны круги: ' + WXN[wx] + '. Погода круга — бакет сухо / сыро / мокро по осадкам в момент финиша; круги в разную погоду не сравниваются.';
+    cap.textContent = 'Показаны круги: ' + WXN[wx] + '. Погода круга — сухо / сыро / мокро по осадкам в момент финиша; круги в разную погоду не сравниваются.';
   }
   const lapRaw = (wx === 'all') ? lapAll : filterRowsByWeather(lapAll, wx);
   const sEl = document.getElementById('topStraight');
@@ -2915,7 +2916,7 @@ function rdReadyUpdate(v, pos) {
   const src = traceSource(rawTrace.slice(-5));
   if (Number.isFinite(acc) && acc > (ext ? 5 : 15)) { rdReadySet('wait', 'Ждём точный GPS', `сейчас ±${Math.round(acc)} м — нужно небо над головой`); return; }
   if (v >= 1.5) { rdReadySet('wait', 'Остановитесь', 'старт — с полной остановки'); return; }
-  const sub = src === 'sim' ? 'симулятор · не в топ' : !ext ? 'телефон · зачёт C (≈ ±0,3 с, отдельный топ)' : 'старт считается с первого сантиметра';
+  const sub = src === 'sim' ? 'симулятор · не в топ' : !ext ? 'телефон · справочно' : 'старт считается с первого сантиметра';
   rdReadySet('go', 'Готово — трогайся', sub);
 }
 
@@ -3081,7 +3082,7 @@ function phoneErrSec(tp, S) {
 function fmtPhoneSec(sec, tp, S) { return `≈${Number(sec).toFixed(2)} ± ${phoneErrSec(tp, S).toFixed(1).replace('.', ',')} с`; }
 const ROLLOUT_KEY = 'pitlane-rollout-v1';
 function rolloutOn() { try { return localStorage.getItem(ROLLOUT_KEY) === '1'; } catch (_) { return false; } }
-const CLASS_C_NOTE = 'телефон · зачёт C (≈ ±0,3 с, отдельный топ)';
+const CLASS_C_NOTE = 'телефон · справочно';
 /** v118: класс зачёта по сырому треку (то же правило, что на сервере): внешний ≥10 Гц → 'ab', иначе 'c'. */
 function runClassOf(pts, { lap = false } = {}) {
   const src = traceSource(pts || []);
@@ -3124,11 +3125,12 @@ const REJECT_TEXT = {
   too_short: 'Дистанция не набрана или трек обрезан — замер не принят в топ.',
   simulator: 'Симулятор — только для проверки, в топ не идёт.',
   track_uncalibrated: 'Трасса ещё не откалибрована — круг только в личной истории.',
+  chip_unverified: 'Личный результат · подтверждение чипа недоступно.',
   phone_source: 'Топ и рекорды — только с чипом PITLANE GPS. Замер телефоном сохранён у вас (справочно, ≈).',
   low_hz: 'GPS обновлялся реже раза в секунду — замер не принят.',
-  phone_disc: 'Телефон (~1 Гц) эту короткую отметку не меряет — в зачёт C идут 0–100, 100–200, ⅛ и ¼ мили, круги.',
+  phone_disc: 'Телефон (~1 Гц) эту короткую отметку не меряет — результат справочный.',
   class_mismatch: 'Вызов A/B — нужен внешний GPS. С телефона брось свой вызов «телефон на телефон».',
-  crew_ab_only: 'Борд экипажа и сезон — только A/B (внешний GPS). Круг телефоном — в топе «C · телефон».',
+  crew_ab_only: 'Борд экипажа и сезон — только A/B (внешний GPS). Круг телефоном — только для личной истории.',
   stale: 'Замер слишком старый — отправьте свежий.',
   no_trace: 'Нет сырых точек GPS — обновите приложение и повторите замер.',
   duplicate: 'Этот трек уже зачтён другому аккаунту — не принят.',
@@ -3143,8 +3145,10 @@ function rejectText(res) {
 }
 /** Итог отправки в топ → строка для статуса. */
 function topVerdict(res) {
-  if (res && res.ok && res.cls === 'c') return 'в зачёте C · телефон, проверено сервером';
-  if (Array.isArray(res) || (res && res.ok)) return 'в топе · проверено сервером';
+  if (res?.code === 'chip_unverified') return 'Личный результат · подтверждение чипа недоступно';
+  if (res && res.ok && res.cls === 'c') return 'телефон · справочно';
+  if (res?.ok && res.verified === true && res.stored === true) return 'в топе · проверено сервером';
+  if (Array.isArray(res) || res?.ok) return 'Личный результат · без подтверждения чипа';
   return rejectText(res);
 }
 
@@ -3557,7 +3561,7 @@ function showMarkPop(key, sec, src, lagMs, at) {
 }
 function popNote(src, lagMs) {
   const s0 = traceSource(rawTrace.slice(-5));
-  const base = s0 === 'phone' ? 'справочно · телефон · зачёт C' : s0 === 'sim' ? 'справочно · симулятор' : 'справочно';
+  const base = s0 === 'phone' ? 'справочно · телефон · справочно' : s0 === 'sim' ? 'справочно · симулятор' : 'справочно';
   return src === 'chip' ? base + ' · посчитал чип' + (lagMs != null ? ` · пришло за ${fmtLag(lagMs)}` : '') : base;
 }
 /** Каждая точка Wi-Fi: авто-«Старт» на стоянке, перезапуск, если тронулся и встал без 100; итог по событию чипа. */
@@ -3660,7 +3664,7 @@ window.__rd178 = (ph = 'live', v = 0) => { try { openRunDrive(ph); rdPhase(ph); 
 function rdBadge(tp) {
   const b = document.getElementById('rdBadge');
   if (!b) return;
-  const topOk = /в топе · проверено|в зачёте C · телефон/.test(run.topMsg || '');
+  const topOk = /в топе · проверено/.test(run.topMsg || '');
   let text; let q;
   if (tp.src === 'phone') { text = 'телефон · справочно ≈'; q = 'C'; }
   else if (tp.src === 'sim') { text = 'симулятор · не в топ'; q = 'off'; }
@@ -3687,7 +3691,7 @@ function rdTrust(tp) {
   const el = run.trustEl;
   if (el && Number.isFinite(el.slope)) chips.push(`уклон ${el.slope > 0 ? '+' : ''}${el.slope.toFixed(1)}%`);
   for (const c of chips) box.appendChild(padEl('span', 'rd-tr', c));
-  if (/в топе · проверено|в зачёте C · телефон/.test(run.topMsg || '')) box.appendChild(padEl('span', 'rd-tr ok', 'проверено'));
+  if (/в топе · проверено/.test(run.topMsg || '')) box.appendChild(padEl('span', 'rd-tr ok', 'проверено'));
   box.hidden = !chips.length;
 }
 function wifiNote() {
@@ -3833,7 +3837,7 @@ function initExtGps() {
       const note = document.getElementById('extGpsIosNote');
       if (note) {
         note.hidden = false;
-        note.textContent = 'На iPhone чип работает по Wi-Fi через Режим модема, задержка меньше секунды. Телефон — отдельный зачёт C (≈ ±0,3 с), с A/B не смешивается.';
+        note.textContent = 'iPhone — подключение по Wi-Fi через режим модема.';
       }
     }
   } catch (_) {}
@@ -3986,7 +3990,7 @@ function needLogin(msg) {
 
 async function publishGps(v0100, v100200, v200300) {
   try { _lastRunTrace = { type: 'drag', trace: packTrace(rawSince(run.rawSeq0 || 0)) }; } catch (_) {}
-  if (needLogin('GPS-замер сохранён на устройстве. В топ — после входа.')) {
+  if (!currentUser() || runClassOf(rawSince(run.rawSeq0 || 0)) === 'c') {
     const rec0 = state.meas[state.carId] || {};
     if (v0100 != null) rec0.v0100 = Number(v0100.toFixed(2));
     if (v100200 != null) rec0.v100200 = Number(v100200.toFixed(2));
@@ -3994,6 +3998,7 @@ async function publishGps(v0100, v100200, v200300) {
     state.meas[state.carId] = rec0;
     try {
       const gq0 = gpsQualityFromStraightRun();
+      if (runClassOf(rawSince(run.rawSeq0 || 0)) !== 'ab') gq0.gpsQ = 'C';
       foldPassportGps({
         v0100: v0100 != null ? Number(v0100.toFixed(2)) : null,
         v100200: v100200 != null ? Number(v100200.toFixed(2)) : null,
@@ -4007,8 +4012,8 @@ async function publishGps(v0100, v100200, v200300) {
       const tp = tracePassport(rawSince(run.rawSeq0 || 0));
       rec0.pass0100 = { ...tp, top: false };
       save();
-      setRunText('runDriveMsg', 'Паспорт: ' + passportLine(tp) + ' · в топ — после входа');
-      run.topMsg = 'в топ — после входа';
+      setRunText('runDriveMsg', 'Паспорт: ' + passportLine(tp) + ' · личный результат · на устройстве');
+      run.topMsg = 'личный результат · на устройстве';
       wifiShare(buildSharePayload({
         type: '0-100',
         time: Number(rec0.v0100).toFixed(2) + ' с',
@@ -4057,7 +4062,7 @@ async function publishGps(v0100, v100200, v200300) {
       });
       _topSubmitP = pSub.catch(() => null);
       const res = await pSub;
-      valid = Array.isArray(res) || !!(res && res.ok);
+      valid = !!(res?.ok && res.verified === true && res.stored === true);
       if (valid) { chalAfterRun('0-100'); funnelEv('run', 'once'); } // v280
       { const w = wxFromRes(res); if (w) { rec.wx = w; showRunWx(w); } else showRunWx(null); } // v128
       const msg = topVerdict(res);
@@ -5053,7 +5058,7 @@ async function completeLapRun(how, atTs, gsnap) {
       type: 'lap',
       time: tStr,
       trackName: tr?.name || trackId,
-      valid: topOk,
+      valid: false, // share opens before an asynchronous admission decision
       car: currentCar().name,
       nick: String(who),
       src: lapTrace?.src === 'phone' ? 'phone' : undefined, // v118: круг телефоном — зачёт C
@@ -5942,7 +5947,7 @@ function openShareCard(payload) {
       honesty = 'Результат не сверен с топом PITLANE';
     } else if (payload.src === 'phone') {
       // v118: телефон — свой зачёт C (не «не в топ»): честная метка и точность
-      mark = payload.valid === false ? 'ТЕЛЕФОН · ЗАЧЁТ C · НЕ ПРИНЯТ' : 'ТЕЛЕФОН · ЗАЧЁТ C';
+      mark = payload.valid === false ? 'ТЕЛЕФОН · СПРАВОЧНО · НЕ ПРИНЯТ' : 'ТЕЛЕФОН · СПРАВОЧНО';
       badge.classList.add('gps-c');
       if (payload.valid === false) badge.classList.add('invalid');
       honesty = CLASS_C_NOTE;
@@ -5950,7 +5955,7 @@ function openShareCard(payload) {
       mark = q === 'C' ? 'НЕ В ТОП · Слабый GPS' : 'НЕ В ТОП';
       badge.classList.add('invalid');
       if (q === 'C') badge.classList.add('gps-c');
-      honesty = 'Слабый GPS — результат не публикуется в топах';
+      honesty = q === 'C' ? 'Слабый GPS — результат не публикуется в топах' : 'Личный результат · без подтверждения чипа';
     } else if (q === 'A') {
       mark = 'VALID · A · Честный';
       badge.classList.add('gps-a');
@@ -6061,7 +6066,7 @@ function shareTextRu(p) {
   { const sl = sectorLossText(p, false).replace(' к своему лучшему', ' к моему лучшему').replace('своих лучших', 'моих лучших'); if (sl) lines.push(sl); }
   if (p.duelId && !DUELS_OFF) lines.push('Принять вызов: ' + publicLinkFor('duel_' + p.duelId, duelPublicUrl(p.duelId)));
   if (p.src === 'sim') lines.push('симулятор · не в топ');
-  else if (p.src === 'phone') lines.push(p.valid === false ? 'телефон · зачёт C · не принят' : 'телефон · зачёт C');
+  else if (p.src === 'phone') lines.push(p.valid === false ? 'телефон · справочно · не принят' : 'телефон · справочно');
   else if (p.valid === false || p.gpsQ === 'C') lines.push('не в публичный топ');
   else lines.push('VALID');
   return lines.join('\n');
@@ -11861,14 +11866,20 @@ async function checkLegacyRooms() {
 setTimeout(() => { void checkLegacyRooms(); }, 2500);
 /* v271: «Ещё фильтры» — в свёрнутом блоке, в заголовке число активных */
 function topsActiveLine() {
-  let n = 0;
-  const m = document.getElementById('topModelFilter'); if (m && m.value) n++;
-  if (document.getElementById('topValidOnly') && !document.getElementById('topValidOnly').checked) n++;
-  const wx = document.querySelector('#topWeatherChips .wx-chip.on'); if (wx && wx.dataset.wx !== 'dry') n++;
-  const pr = document.querySelector('#topPrepChips .wx-chip.on'); if (pr && pr.dataset.prep !== 'all') n++;
-  if (topsTodFilter !== 'all') n++;
-  try { if (_topsPeriod !== 'all') n++; } catch (_) {}
-  const el = document.getElementById('topsActive'); if (el) el.textContent = n ? String(n) : '';
+  const values = [];
+  if (_topsPeriod !== 'all') values.push(document.querySelector('#boardPeriod').selectedOptions[0].text);
+  if (topsCityOn()) values.push(myCity());
+  if (document.querySelector('#topMyCarOnly').checked) values.push('Моя машина');
+  const model = document.querySelector('#topModelFilter').value;
+  if (model) values.push(model);
+  if (_topsPrep !== 'all') values.push(document.querySelector('#topPrepChips .on').textContent);
+  if (topsTodFilter !== 'all') values.push(document.querySelector('#topTodChips .on').textContent);
+  if (_topsSel.kind === 'lap' && topsWeatherFilter !== 'all') values.push(document.querySelector('#topWeatherChips .on').textContent);
+  document.querySelector('#boardSummary').textContent = values.slice(_topsPeriod === 'all' ? 0 : 1).join(' · ');
+  const grade = document.querySelector('#boardGrade').value;
+  if (grade !== 'ab') values.push('GPS ' + grade);
+  document.querySelector('#topsActive').textContent = values.length || '';
+  return values.length;
 }
 /* v272: «Ещё фильтры» — нижняя шторка; кнопка «Ещё · N» в закреплённой панели */
 function t72Sheet(open) {
@@ -11876,36 +11887,16 @@ function t72Sheet(open) {
   if (open && sh.parentElement !== document.body) document.body.appendChild(sh); // v272: fixed-шторка поверх таб-бара (у вью свой stacking-контекст)
   sh.classList.toggle('hidden', !open); sh.setAttribute('aria-hidden', open ? 'false' : 'true');
   document.getElementById('btnTopsMore')?.setAttribute('aria-expanded', open ? 'true' : 'false');
-  if (open) t72ShowCount();
-}
-async function t72ShowCount() {
-  const b = document.getElementById('topsShow'); if (!b) return;
-  const n = document.querySelectorAll('#topsBoard .tb-row').length ? (document.querySelector('#t72Line .t72-sec span')?.textContent.match(/\d+/) || [''])[0] : '';
-  b.textContent = n ? 'Показать ' + n + ' ' + (/1$/.test(n) && !/11$/.test(n) ? 'пилота' : 'пилотов') : 'Показать';
+  if (open) document.querySelector('#topsReset').focus();
+  else document.querySelector('#btnTopsMore').focus({ preventScroll: true });
 }
 document.getElementById('btnTopsMore')?.addEventListener('click', () => { hap(6); t72Sheet(true); });
-document.getElementById('tqPeriod')?.addEventListener('click', () => {
-  const order = ['all', 'week', 'today'];
-  const nx = order[(order.indexOf(_topsPeriod) + 1) % order.length];
-  document.querySelector(`#topsPeriod [data-per="${nx}"]`)?.click();
-});
-document.getElementById('topsReset')?.addEventListener('click', () => {
-  hap(6);
-  const v = document.getElementById('topValidOnly'); if (v) v.checked = true;
-  const m = document.getElementById('topModelFilter'); if (m) m.value = '';
-  document.querySelector('#topWeatherChips .wx-chip[data-wx="dry"]')?.click();
-  document.querySelector('#topTodChips .wx-chip[data-tod="all"]')?.click();
-  _topsPrep = 'all'; document.querySelectorAll('#topPrepChips .wx-chip').forEach((x) => x.classList.toggle('on', x.dataset.prep === 'all'));
-  _topsPeriod = 'all'; try { localStorage.setItem('pitlane-tops-period', 'all'); } catch (_) {}
-  syncTopsPeriod();
-  setTimeout(() => { topsActiveLine(); void renderTopsBoard().then(t72ShowCount); }, 0);
-});
+document.getElementById('topsReset')?.addEventListener('click', t72ResetQuick);
 document.getElementById('topsMore')?.addEventListener('click', (e) => {
   if (e.target.closest?.('[data-t72close]') || e.target.closest?.('.tops-menu-links button')) { t72Sheet(false); }
-  else if (e.target.closest?.('button')) setTimeout(() => { void Promise.resolve(renderTopsBoard()).then(t72ShowCount); }, 60);
   setTimeout(topsActiveLine, 0);
 });
-document.getElementById('topsMore')?.addEventListener('change', () => setTimeout(() => { topsActiveLine(); t72ShowCount(); }, 300));
+document.getElementById('topsMore')?.addEventListener('change', () => setTimeout(() => { topsActiveLine(); }, 300));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('topsMore')?.classList.contains('hidden')) t72Sheet(false); });
 setTimeout(topsActiveLine, 0);
 document.getElementById('h48Car')?.addEventListener('click', () => openQuickCarSheet());
@@ -12013,7 +12004,7 @@ document.addEventListener('click', (e) => {
 
 /* -------- v80: Обратная связь (feedback sheet → Worker POST /feedback) -------- */
 window.__goToView = goToView;
-const APP_VERSION = 'v351';
+const APP_VERSION = 'v352';
 // v344: стекло — на слабых устройствах размытие под панелью легче (меньше радиус), вид тот же.
 try { const hc = navigator.hardwareConcurrency || 8, dm = navigator.deviceMemory || 8; if (hc <= 4 || dm <= 2) document.documentElement.classList.add('gl-lite'); } catch (_) {}
 { const ve = document.getElementById('plVer'); if (ve) { ve.textContent = 'PITLANE · версия ' + APP_VERSION.replace(/^v/, ''); ve.hidden = true; } }
@@ -12610,13 +12601,14 @@ function publishDragMark(disc, sec) {
     if (!Number.isFinite(t) || t <= 0) return;
     const gq = gpsQualityFromStraightRun();
     const flags = (run.flags || []).slice(0, 8);
-    if (!(runRowValid(gq, flags) && canPublishTop(gq, flags))) return;
     const pts = rawSince(run.rawSeq0 || 0);
     const cls = runClassOf(pts);
-    if (cls === 'sim') return;
+    if (cls === 'sim' || simOnProd() || flags.some(f => ['teleport','speed','sim'].includes(f))) return;
+    if (cls === 'c' && PHONE_NO_DISCS.includes(disc)) return;
+    if (cls !== 'c' && !(runRowValid(gq, flags) && canPublishTop(gq, flags))) return;
     // v85: personal bests on device — feeds the home hero card. v118: телефон — отдельно, с меткой C (не «A/B»)
     try { recordLocalDragBest(currentCar()?.id, disc, t, cls === 'c' ? 'C' : gq.gpsQ); } catch (_) {}
-    if (cls === 'c' && PHONE_NO_DISCS.includes(disc)) return; // телефон эти отметки не меряет — сервер не примет
+    if (cls === 'c') return; // local only
     if (disc === '0-100') return; // server copy goes via /tops/straight (mirrored)
     if (!isRemoteApi() || !currentUser()) return;
     const car = pickedCar(); if (!car) return; // v279: без выбранной машины — не в топ
@@ -12692,18 +12684,13 @@ async function renderTrackHistory(trackId0, { hud } = {}) {
   if (seq !== _thSeq) return null;
   const lineEl = document.getElementById('thLine'); const list = document.getElementById('thList'); const note = document.getElementById('thNote'); const chart = document.getElementById('thChart');
   list.replaceChildren(); chart.replaceChildren(); chart.hidden = true;
-  let laps = h?.laps || [];
-  let local = false;
-  if (!laps.length && !h) {
-    // не вошёл / офлайн — только свои круги с устройства, без места в топе
-    laps = (state.laps?.[trackId] || []).filter((l) => Number.isFinite(l.ms)).map((l) => ({ t: l.t, ms: l.ms, at: l.at, weather: l.weather, wx: l.wx })).sort((a, b) => (a.at || 0) - (b.at || 0));
-    local = laps.length > 0;
-  }
-  const sum = h ? thSummary(h) : '';
-  lineEl.textContent = sum + (sum && cls === 'c' ? ' · зачёт C' : '');
+  const laps = personalLaps(h?.laps || [], state.laps?.[trackId]);
+  const local = laps.some(l => l.localOnly);
+  const sum = h?.overall ? 'Архив · ' + thSummary(h) : '';
+  lineEl.textContent = sum + (sum && cls === 'c' ? ' · телефон' : '');
   lineEl.hidden = !sum;
   if (!laps.length) {
-    note.textContent = h ? 'Зачтённых кругов нет. Проедь круг по GPS.' : 'Войди и проедь круг по GPS.';
+    note.textContent = h ? 'Здесь ещё нет твоих зачтённых кругов. Личные круги сохраняются на устройстве.' : 'Личные круги сохраняются на устройстве. Войди для просмотра архива.';
     card.classList.add('is-empty');
     return h;
   }
@@ -12712,13 +12699,13 @@ async function renderTrackHistory(trackId0, { hud } = {}) {
   laps.slice().reverse().slice(0, 12).forEach((l) => {
     const li = padEl('li', 'th-row' + (l.ms === best ? ' is-pb' : ''));
     const left = padEl('div', 'th-l');
-    left.append(padEl('b', 'th-t', fmtLapTime(l.ms)), padEl('span', 'th-d', [thFmtDate(l.at), thWxShort(l)].filter(Boolean).join(' · ')));
+    left.append(padEl('b', 'th-t', fmtLapTime(l.ms)), padEl('span', 'th-d', [l.localOnly ? 'Личный' : 'Архив', thFmtDate(l.at), thWxShort(l)].filter(Boolean).join(' · ')));
     const dlt = l.ms === best ? 'лучший' : '+' + ((l.ms - best) / 1000).toFixed(2).replace('.', ',');
     li.append(left, padEl('span', 'th-delta', dlt));
     list.appendChild(li);
   });
   thChart(chart, laps);
-  note.textContent = local ? 'Круги с этого устройства. Место в топе и срез машины — после входа.' : (laps.length > 12 ? `Показаны последние 12 из ${laps.length}.` : '');
+  note.textContent = local ? 'Личные круги с устройства не влияют на место в архиве.' : (laps.length > 12 ? `Показаны последние 12 из ${laps.length}.` : '');
   if (hud) {
     const hl = document.getElementById('lapDriveHist');
     if (hl && sum) { hl.textContent = sum; hl.hidden = false; }
@@ -13191,7 +13178,7 @@ async function renderHomeHero() {
       box.appendChild(row);
       const cta = padEl('p', 'hh-cta');
       cta.appendChild(padEl('b', '', 'Сделай первый замер.'));
-      cta.appendChild(document.createTextNode(' Здесь появятся твои рекорды: внешний GPS — зачёт A/B, телефон — зачёт C.'));
+      cta.appendChild(document.createTextNode(' Здесь появятся твои рекорды: внешний GPS — зачёт A/B, телефон — справочно.'));
       box.appendChild(cta);
       document.getElementById('homeHero')?.classList.add('empty');
       return;
@@ -15282,83 +15269,48 @@ let _topsSel = (() => {
 })();
 /* v271: дисциплины — разгоны + «Круг»; список трасс показывается только для круга */
 let _topsLastTrack = (() => { try { return localStorage.getItem('pitlane-tops-track-v1') || ''; } catch (_) { return ''; } })();
+let lastDrag = '0-100';
+const eventPicker = document.querySelector('#boardEvent');
+const searchTrack = document.querySelector('#trackSearch');
+function chooseBoard(kind, id) {
+  _topsSel = { kind, id };
+  try { localStorage.setItem(TOPS_SEL_KEY, JSON.stringify(_topsSel)); } catch (_) {}
+  searchTrack.value = '';
+  _t72All = false;
+  void renderTopsBoard();
+}
 function renderTopsChips() {
-  const box = document.getElementById('topsChips');
-  const trk = document.getElementById('topsTracks');
-  if (!box) return;
-  if (_topsSel.kind === 'lap' && _topsSel.id) { _topsLastTrack = _topsSel.id; try { localStorage.setItem('pitlane-tops-track-v1', _topsSel.id); } catch (_) {} }
-  // v272: дисциплины — карточки со временем лидера и твоим местом (свайп)
-  if (!box.childElementCount) {
-    const mk = (kind, id, cap, label) => {
-      const b = padEl('button', 'tchip t72-dc');
-      b.type = 'button'; b.dataset.kind = kind; b.dataset.id = id;
-      b.appendChild(padEl('span', 't72-dc-cap', cap));
-      b.appendChild(padEl('b', 't72-dc-t', label));
-      b.appendChild(padEl('span', 't72-dc-sub', ' '));
-      box.appendChild(b);
-    };
-    // v279: 4 главные дисциплины + «Ещё» (остальные раскрываются)
-    const MAIN = ['0-100', '100-200', '402m'];
-    DRAG_DISC.filter((d) => MAIN.includes(d.id)).forEach((d) => mk('drag', d.id, 'Разгон', d.label));
-    mk('lap', '', 'Круг', 'Время круга');
-    DRAG_DISC.filter((d) => !MAIN.includes(d.id)).forEach((d) => { mk('drag', d.id, 'Разгон', d.label); box.lastChild.classList.add('t72-x'); });
-    const more = padEl('button', 't72-dc t72-more'); more.type = 'button';
-    more.appendChild(padEl('span', 't72-dc-cap', 'Все'));
-    more.appendChild(padEl('b', 't72-dc-t', 'Ещё'));
-    more.appendChild(padEl('span', 't72-dc-sub', (DRAG_DISC.length - MAIN.length) + ' дисциплин'));
-    more.addEventListener('click', (e) => { e.stopPropagation(); hap(6); const on = box.dataset.more !== '1'; if (on) box.dataset.more = '1'; else delete box.dataset.more; more.querySelector('.t72-dc-t').textContent = on ? 'Свернуть' : 'Ещё'; t72SyncDots(); });
-    box.appendChild(more);
-    box.addEventListener('scroll', () => t72SyncDots(), { passive: true });
+  const lap = _topsSel.kind === 'lap';
+  const items = lap ? TRACKS : DRAG_DISC;
+  if (!items.some(t => t.id === _topsSel.id)) _topsSel.id = items[0].id;
+  if (lap) {
+    _topsLastTrack = _topsSel.id;
+    try { localStorage.setItem('pitlane-tops-track-v1', _topsLastTrack); } catch (_) {}
+  } else lastDrag = _topsSel.id;
+  document.querySelectorAll('[data-board]').forEach(b => b.setAttribute('aria-pressed', b.dataset.board === _topsSel.kind));
+  searchTrack.hidden = !lap;
+  document.querySelector('#topWeatherChips').hidden = !lap;
+  eventPicker.setAttribute('aria-label', lap ? 'Трасса' : 'Дисциплина');
+  const query = searchTrack.value.trim().toLowerCase();
+  const matches = items.filter(t => !lap || t.name.toLowerCase().includes(query));
+  eventPicker.replaceChildren(...matches.map(t => new Option(lap ? t.name : t.id === '402m' ? '402 м · ¼' : t.label, t.id)));
+  eventPicker.value = _topsSel.id;
+  if (!eventPicker.value) {
+    eventPicker.add(new Option(matches.length ? 'Выбери трассу' : 'Нет трасс', '', true, true), 0);
+    eventPicker.value = '';
   }
-  if (trk && !trk.childElementCount) TRACKS.forEach((t) => {
-    const b = padEl('button', 'tchip t72-tc');
-    b.type = 'button'; b.dataset.kind = 'lap'; b.dataset.id = t.id;
-    b.appendChild(trackSilhouetteSvg(t.id, 34, 'tchip-trk'));
-    const tx = padEl('span', 't72-tc-tx');
-    tx.appendChild(padEl('b', '', t.name));
-    tx.appendChild(padEl('small', '', t.km ? t.km + ' км' : 'круг'));
-    b.appendChild(tx);
-    trk.appendChild(b);
-  });
-  const isLap = _topsSel.kind === 'lap';
-  if (trk) trk.hidden = !isLap;
-  const cap = document.getElementById('topsTracksCap'); if (cap) cap.hidden = !isLap;
-  let onEl = null, onTrk = null;
-  box.querySelectorAll('.tchip').forEach((b) => {
-    const on = b.dataset.kind === 'lap' ? isLap : (!isLap && b.dataset.id === _topsSel.id);
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    if (on) onEl = b;
-  });
-  trk?.querySelectorAll('.tchip').forEach((b) => {
-    const on = isLap && b.dataset.id === _topsSel.id;
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    if (on) onTrk = b;
-  });
-  // v282: без прыжка влево — подложка плавно едет к выбранной карточке, прокрутка только если та вне экрана (по центру, smooth)
-  t282Ind(box, onEl);
-  for (const [host, el] of [[box, onEl], [trk, onTrk]]) {
-    if (!host || !el || host.dataset.scrolled === (el.dataset.id || 'lap')) continue;
-    const first = !host.dataset.scrolled;
-    host.dataset.scrolled = el.dataset.id || 'lap';
-    try {
-      const hr = host.getBoundingClientRect(), er = el.getBoundingClientRect();
-      if (er.left >= hr.left + 8 && er.right <= hr.right - 8) continue;
-      const to = Math.max(0, host.scrollLeft + (er.left - hr.left) - (hr.width - er.width) / 2);
-      host.scrollTo({ left: to, behavior: first || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    } catch (_) {}
-  }
-  t72SyncDots();
+  if (lap && query) searchTrack.setAttribute('aria-description', 'Текущая трасса: ' + trackShortName(_topsSel.id));
   syncTopsQuick();
+  syncTopsPeriod();
+  if (lap && !eventPicker.value) {
+    const summary = document.querySelector('#boardSummary');
+    summary.textContent = [trackShortName(_topsSel.id), summary.textContent].filter(Boolean).join(' · ');
+  }
 }
-function t72SyncDots() {
-  const box = document.getElementById('topsChips'); const d = document.getElementById('t72Dots');
-  if (!box || !d) return;
-  const n = [...box.children].filter((c) => c.offsetParent !== null && !c.classList.contains("t72-ind")).length; if (!n) return;
-  if (d.childElementCount !== n) d.replaceChildren(...Array.from({ length: n }, () => padEl('i')));
-  const w = box.scrollWidth - box.clientWidth;
-  const k = w > 0 ? Math.round((box.scrollLeft / w) * (n - 1)) : 0;
-  [...d.children].forEach((x, i) => x.classList.toggle('on', i === k));
-}
+searchTrack.oninput = renderTopsChips;
+eventPicker.onchange = () => { if (eventPicker.value) chooseBoard(_topsSel.kind, eventPicker.value); };
+document.querySelectorAll('[data-board]').forEach(b => b.onclick = () => chooseBoard(b.dataset.board, b.dataset.board === 'lap' ? _topsLastTrack : lastDrag));
+document.querySelector('#boardGrade').onchange = () => void renderTopsBoard();
 function syncTopsQuick() {
   for (const [lab, id] of [['tqCity', 'topMyCityOnly'], ['tqCar', 'topMyCarOnly']]) {
     const l = document.getElementById(lab); const c = document.getElementById(id);
@@ -15451,6 +15403,7 @@ async function askMyCity() {
   const c = String(v).replace(/\s+/g, ' ').trim().slice(0, 40);
   const p = profile(); if (c) p.city = c; else delete p.city; saveProf(p);
   if (isRemoteApi() && getSessionToken()) { const r = await api.setCity(c).catch(() => null); if (r && r.ok !== false) { const p2 = profile(); if (r.city) p2.city = r.city; else delete p2.city; saveProf(p2); } }
+  if (!myCity()) document.querySelector('#topMyCityOnly').checked = false;
   syncTopsCity();
   return !!myCity();
 }
@@ -15468,83 +15421,68 @@ document.getElementById('topPrepChips')?.addEventListener('click', (e) => {
   hap(6);
   void renderTopsBoard();
 });
-document.getElementById('topMyCarOnly')?.addEventListener('change', (e) => { if (e.target.checked && !myCarLocal()) { e.target.checked = false; try { openMyCarSheet(); } catch (_) {} } syncTopsQuick(); hap(6); void renderTopsBoard(); });
+document.getElementById('topMyCarOnly')?.addEventListener('change', (e) => { if (e.target.checked && !myCarLocal()) { e.target.checked = false; t72Sheet(false); try { openMyCarSheet(); } catch (_) {} } syncTopsQuick(); hap(6); void renderTopsBoard(); });
 let _topsBoardSeq = 0;
 /* v192: Неделя / Всё время (только круги) */
 let _topsPeriod = (() => { try { return (v => (v === 'week' || v === 'today') ? v : 'all')(localStorage.getItem('pitlane-tops-period')); } catch (_) { return 'all'; } })();
-function syncTopsPeriod() { document.querySelectorAll('#topsPeriod [data-per]').forEach((b) => { const on = b.dataset.per === _topsPeriod; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }); const q = document.getElementById('tqPeriod'); if (q) { q.textContent = { today: 'Сегодня', week: 'Неделя', all: 'Всё время' }[_topsPeriod]; q.classList.toggle('on', _topsPeriod !== 'all'); } try { topsActiveLine(); } catch (_) {} }
-document.getElementById('topsPeriod')?.addEventListener('click', (e) => {
-  const b = e.target?.closest?.('[data-per]'); if (!b) return;
-  _topsPeriod = ['week', 'today'].includes(b.dataset.per) ? b.dataset.per : 'all';
-  try { localStorage.setItem('pitlane-tops-period', _topsPeriod); } catch (_) {}
-  syncTopsPeriod(); hap(6); void renderTopsBoard();
-});
-syncTopsPeriod();
-/* v118: класс зачёта в топах — A/B (внешний GPS) или C (телефон). Доски разные, строки не смешиваются. */
-const TOPS_CLS_KEY = 'pitlane-tops-cls-v1';
-// v120: переключатель класса теперь в меню «Фильтры» — без явного выбора открываем класс, в котором пилот ездит (нет A/B-результатов → C · телефон)
-let _topsCls = (() => {
-  try {
-    const v = localStorage.getItem(TOPS_CLS_KEY);
-    if (v === 'c' || v === 'ab') return v;
-    const hasAb = !!state.dragBest && Object.values(state.dragBest).some((x) => x && Object.keys(x).length);
-    return hasAb ? 'ab' : 'c';
-  } catch (_) { return 'ab'; }
-})();
-function syncTopsCls() {
-  document.querySelectorAll('#topsCls [data-cls]').forEach((b) => {
-    const on = b.dataset.cls === _topsCls;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-selected', String(on));
-  });
+function syncTopsPeriod() {
+  document.querySelector('#boardPeriod').value = _topsPeriod;
+  topsActiveLine();
 }
-document.getElementById('topsCls')?.addEventListener('click', (e) => {
-  const b = e.target?.closest?.('[data-cls]');
-  if (!b || b.dataset.cls === _topsCls) return;
-  _topsCls = b.dataset.cls === 'c' ? 'c' : 'ab';
-  try { localStorage.setItem(TOPS_CLS_KEY, _topsCls); } catch (_) {}
-  syncTopsCls();
+document.querySelector('#boardPeriod').onchange = e => {
+  _topsPeriod = e.target.value;
+  try { localStorage.setItem('pitlane-tops-period', _topsPeriod); } catch (_) {}
   void renderTopsBoard();
-});
+};
+const _topsCls = 'ab';
 function topsPeriodFilter(rows) {
   if (_topsPeriod === 'all') return rows;
   if (_topsPeriod === 'week') { const ws = awWeekStart(); return rows.filter((r) => Number(r.at) >= ws); }
   const key = moscowDateKeyClient();
   return rows.filter((r) => r && r.at && moscowDateKeyClient(Number(r.at)) === key);
 }
-/* v272: загрузка доски вынесена — нужна и для карточек дисциплин (лидер + твоё место) */
+// Only cache successful, unfiltered responses. Local predicates run before choosing a pilot's best lap.
+const boardCache = new Map();
+let pendingBoard;
 async function topsLoadRows(sel, cls) {
-  const wx = getTopsWeatherFilter();
-  const model = document.getElementById('topModelFilter')?.value || '';
-  if (cls === 'c' && sel.kind !== 'lap' && PHONE_NO_DISCS.includes(sel.id)) return { rows: [], lapRaw: [], phoneNo: true };
-  let rows = [];
-  let lapRaw = [];
-  try {
-    if (sel.kind === 'lap') {
-      lapRaw = ((await api.listLapBoard(sel.id, wx, cls)) || []).filter(topsClassPass);
-      const best = new Map();
-      topsPeriodFilter(lapRaw).forEach((r) => {
-        const k = r.pilotId || ('n:' + (r.name || '') + ':' + (r.car || ''));
-        const ms = lapMs(r.t);
-        if (!Number.isFinite(ms)) return;
-        const prev = best.get(k);
-        if (!prev || ms < prev._ms) best.set(k, { ...r, _ms: ms });
-      });
-      rows = [...best.values()];
-    } else {
-      rows = (await api.listDrag(sel.id, { cls, city: topsCityOn() ? myCity() : '' })) || [];
+  const lap = sel.kind === 'lap';
+  const wx = lap ? getTopsWeatherFilter() : 'all';
+  const key = [sel.kind, sel.id, cls, wx].join(':');
+  if (pendingBoard && pendingBoard.key !== key) {
+    pendingBoard.controller.abort();
+    pendingBoard = null;
+  }
+  let raw = boardCache.get(key);
+  if (!raw || Date.now() - raw.at > 15000) {
+    if (!pendingBoard) {
+      const controller = new AbortController();
+      const options = { cls, signal: controller.signal, strict: true };
+      const request = lap ? api.listLapBoard(sel.id, wx, cls, options) : api.listDrag(sel.id, options);
+      pendingBoard = { key, controller, request };
     }
-  } catch (_) { rows = []; }
-  // v118: доска C — только строки зачёта C; доска A/B — прежний фильтр (A/B, без телепортов)
-  if (cls === 'c') rows = rows.filter((r) => r && r.gps && r.valid !== false && r.gpsQ === 'C' && r.cls === 'c');
-  else try { rows = filterTopRows(rows, { model }); } catch (_) {}
-  if (cls === 'c' && model) rows = rows.filter((r) => String(r.car || '') === model);
-  try { rows = rows.filter(topsClassPass); } catch (_) {}
-  if (sel.kind !== 'lap') rows = topsPeriodFilter(rows); // v271: период и для разгонов
-  rows = filterRowsByTod(rows); // v128
-  rows.forEach((r) => { if (r._ms == null) r._ms = sel.kind === 'lap' ? lapMs(r.t) : Number(r.t) * 1000; });
-  rows.sort((a, b) => a._ms - b._ms);
-  return { rows, lapRaw, phoneNo: false };
+    const job = pendingBoard;
+    try {
+      raw = { ...await job.request, at: Date.now() };
+      if (job.controller.signal.aborted) throw new Error('obsolete');
+      boardCache.set(key, raw);
+    } finally { if (pendingBoard === job) pendingBoard = null; }
+  }
+  if (raw.status === 'verification_unavailable') return null;
+  const eligible = raw.rows.filter(r => r?.verified === true && r.chip === 1 && r.src === 'ext' &&
+    r.gps && r.valid === true && ['A','B'].includes(r.gpsQ) && r.cls !== 'c' && (wx === 'all' || r.weather === wx));
+  populateTopModelFilter(eligible);
+  const grade = document.querySelector('#boardGrade').value;
+  const rows = filterRowsByTod(topsPeriodFilter(filterTopRows(eligible))).filter(topsClassPass)
+    .filter(r => grade === 'ab' || r.gpsQ === grade)
+    .map(r => ({ ...r, _ms: lap ? lapMs(r.t) : Number(r.t) * 1000 }))
+    .filter(r => Number.isFinite(r._ms) && r._ms > 0).sort((a,b) => a._ms - b._ms);
+  const seen = new Set();
+  return rows.filter(r => {
+    if (!r.pilotId) return true;
+    if (seen.has(r.pilotId)) return false;
+    seen.add(r.pilotId);
+    return true;
+  });
 }
 function t72Fmt(sel, ms) { return sel.kind === 'lap' ? fmtLapTime(ms) : (ms / 1000).toFixed(2); }
 function t72Gap(ms) { const s = Math.abs(ms) / 1000; return (s >= 60 ? Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0') : s.toFixed(2)); }
@@ -15555,41 +15493,6 @@ function t72Ago(at) {
 }
 function t72Me(rows) { return rows.findIndex((r) => r && r.pilotId && isMyPilotId(r.pilotId)); }
 /* v272: карточки дисциплин — лидер и твоё место (те же фильтры, что и у доски; кэш 60 с) */
-const _t72Sum = new Map();
-let _t72SumSeq = 0;
-function t72SumKey(cls) {
-  return [cls, _topsPeriod, _topsPrep, topsTodFilter, getTopsWeatherFilter(), document.getElementById('topModelFilter')?.value || '', document.getElementById('topMyCarOnly')?.checked ? 1 : 0, topsCityOn() ? topsCityKey(myCity()) : ''].join('|');
-}
-function t72PutSum(b, txt) { const s = b.querySelector('.t72-dc-sub'); if (s) s.textContent = txt; }
-function t72SumText(sel, rows, phoneNo) {
-  if (phoneNo) return 'не для телефона';
-  if (!rows.length) return 'пока пусто';
-  const me = t72Me(rows);
-  return 'лидер ' + t72Fmt(sel, rows[0]._ms) + (me >= 0 ? ' · ты ' + (me + 1) + '-й' : '');
-}
-async function t72RenderSums(cls, cur) {
-  const box = document.getElementById('topsChips'); if (!box) return;
-  const seq = ++_t72SumSeq; const key = t72SumKey(cls);
-  const now = Date.now();
-  const cards = [...box.querySelectorAll('.t72-dc.tchip')];
-  const fill = (b, sel, data) => { t72PutSum(b, sel.kind === 'lap' ? (data.rows.length ? (t72Me(data.rows) >= 0 ? 'ты ' + (t72Me(data.rows) + 1) + '-й · ' : 'лидер ' + t72Fmt(sel, data.rows[0]._ms) + ' · ') + trackShortName(sel.id) : trackShortName(sel.id)) : t72SumText(sel, data.rows, data.phoneNo)); };
-  const todo = [];
-  for (const b of cards) {
-    const sel = b.dataset.kind === 'lap' ? { kind: 'lap', id: _topsSel.kind === 'lap' ? _topsSel.id : (TRACKS.some((t) => t.id === _topsLastTrack) ? _topsLastTrack : TRACKS[0]?.id) } : { kind: 'drag', id: b.dataset.id };
-    const k = key + '|' + sel.kind + ':' + sel.id;
-    if (cur && cur.sel.kind === sel.kind && cur.sel.id === sel.id) { _t72Sum.set(k, { at: now, data: cur }); fill(b, sel, cur); continue; }
-    const c = _t72Sum.get(k);
-    if (c && now - c.at < 60000) { fill(b, sel, c.data); continue; }
-    todo.push([b, sel, k]);
-  }
-  for (let i = 0; i < todo.length; i += 3) {
-    const part = todo.slice(i, i + 3);
-    const res = await Promise.all(part.map(([, sel]) => topsLoadRows(sel, cls).catch(() => ({ rows: [], phoneNo: false }))));
-    if (seq !== _t72SumSeq) return;
-    part.forEach(([b, sel, k], j) => { _t72Sum.set(k, { at: Date.now(), data: res[j] }); fill(b, sel, res[j]); });
-  }
-}
-/* v272: металлическая карточка лидера — блик по наклону телефона (DeviceOrientation), без датчика — по пальцу/статично */
 let _t72TiltOn = false;
 function t72Tilt() {
   if (_t72TiltOn) return; _t72TiltOn = true;
@@ -15801,72 +15704,50 @@ function t72MeCard(sel, rows, me, cls) {
   wrap.appendChild(body);
   return wrap;
 }
-let _t72Fold = false, _t72All = false;
+let _t72All = false;
 async function renderTopsBoard() {
   const ol = document.getElementById('topsBoard');
   if (!ol) return;
+  t317PinWatch(null);
   renderTopsChips();
-  syncTopsCls();
   const cls = _topsCls;
   const sel = { ..._topsSel };
   const seq = ++_topsBoardSeq;
-  void t72Season(sel, cls); // v280: сезон города
-  const title = document.getElementById('topsBoardTitle');
-  const sub = document.getElementById('topsBoardSub');
-  const wx = getTopsWeatherFilter();
-  const wxLab = { all: 'любая погода', dry: 'сухо', damp: 'влажно', wet: 'дождь' }[wx] || '';
-  const model = document.getElementById('topModelFilter')?.value || '';
-  if (title) title.textContent = sel.kind === 'lap' ? trackShortName(sel.id) : (dragDiscMeta(sel.id)?.title || sel.id);
-  if (sub) {
-    const tr = sel.kind === 'lap' ? TRACKS.find((t) => t.id === sel.id) : null;
-    sub.textContent = [cls === 'c' ? 'телефон · C' : 'чип · A/B', sel.kind === 'lap' ? (tr?.km ? tr.km + ' км' : 'круг') : '', sel.kind === 'lap' ? wxLab : '', document.getElementById('topMyCarOnly')?.checked ? 'моя машина' : (model ? shortCarName(model) : 'все машины'), topsCityOn() ? myCity() : ''].filter(Boolean).join(' · ');
-  }
-  ol.setAttribute('aria-busy', 'true');
-  const data = await topsLoadRows(sel, cls);
-  if (seq !== _topsBoardSeq || cls !== _topsCls) return;
-  void t72RenderSums(cls, { ...data, sel });
-  const rows = data.rows;
-  t73HdrB();
-  ol.replaceChildren();
-  ol.removeAttribute('aria-busy');
-  const lead = document.getElementById('t72Lead'); const line = document.getElementById('t72Line');
-  if (data.phoneNo || !rows.length) {
-    if (lead) { lead.hidden = true; lead.replaceChildren(); }
-    if (line) { line.hidden = true; line.replaceChildren(); }
+  const stateRow = (title, hint, action, callback) => {
     const li = padEl('li', 'tb-empty t72-empty');
-    if (data.phoneNo) {
-      li.appendChild(padEl('b', '', 'Телефон эту отметку не меряет'));
-      li.appendChild(padEl('span', '', 'GPS телефона ~1 раз в секунду — для 60 ft и 0–50 это 2–3 точки. Зачёт C: 0–100, 100–200, ⅛ и ¼ мили и круги.'));
-      const sw = padEl('button', 'tb-empty-go', 'Смотреть «Чип A/B»'); sw.type = 'button';
-      sw.addEventListener('click', () => document.querySelector('#topsCls [data-cls="ab"]')?.click());
-      li.appendChild(sw);
-    } else {
-      const filtered = _topsPrep !== 'all' || _topsPeriod !== 'all' || document.getElementById('topMyCarOnly')?.checked || topsCityOn();
-      li.appendChild(padEl('b', '', !filtered && sel.kind !== 'lap' ? 'Сделай первый замер — попадёшь в топ' : 'Здесь пока никого'));
-      li.appendChild(padEl('span', '', filtered ? 'В этом срезе нет результатов. Расширь фильтры или стань первым.' : (sel.kind === 'lap' ? 'На этой трассе ещё никто не проехал круг.' : 'В этой дисциплине ещё нет зачтённых заездов.')));
-      const acts = padEl('div', 't72-act');
-      if (_topsPeriod !== 'all') {
-        const pa = padEl('button', 't72-btn', 'Всё время'); pa.type = 'button';
-        pa.addEventListener('click', () => document.querySelector('#topsPeriod [data-per="all"]')?.click());
-        acts.appendChild(pa);
-      }
-      if (filtered) {
-        const w = padEl('button', 't72-btn', topsCityOn() ? 'Вся Россия' : 'Сбросить фильтры'); w.type = 'button';
-        w.addEventListener('click', () => { t72ResetQuick(); });
-        acts.appendChild(w);
-      }
-      const go = padEl('button', 'tb-empty-go t72-btn pri', sel.kind === 'lap' ? 'Стать первым' : 'К замеру'); go.type = 'button';
-      go.addEventListener('click', () => goToView(sel.kind === 'lap' ? 'lap' : 'run'));
-      acts.appendChild(go);
-      li.appendChild(acts);
+    li.appendChild(padEl('b', '', title));
+    if (hint) li.appendChild(padEl('span', '', hint));
+    if (action) {
+      const button = padEl('button', 't72-btn pri', action);
+      button.onclick = callback;
+      li.appendChild(button);
     }
-    ol.appendChild(li);
+    ol.replaceChildren(li);
+  };
+  ol.setAttribute('aria-busy', 'true');
+  stateRow('Загрузка…');
+  let rows;
+  try { rows = await topsLoadRows(sel, cls); }
+  catch {
+    if (seq === _topsBoardSeq) stateRow('Не удалось загрузить рейтинг', 'Проверь соединение.', 'Повторить', renderTopsBoard);
+    return;
+  } finally { if (seq === _topsBoardSeq) ol.removeAttribute('aria-busy'); }
+  if (seq !== _topsBoardSeq) return;
+  if (rows === null) {
+    stateRow('Публичный зачёт приостановлен',
+      'Проверка чипа временно недоступна. Личные результаты остаются в журнале. Телефон — только для справки.',
+      'Мой журнал', () => goToView('history'));
     return;
   }
+  if (!rows.length) {
+    const filtered = topsActiveLine();
+    stateRow(filtered ? 'Нет совпадений' : 'Нет подтверждённых результатов',
+      filtered ? 'Попробуй убрать ограничения.' : 'Телефон — только для личных замеров. Для рейтинга нужен подтверждённый чип.',
+      filtered ? 'Сбросить фильтры' : 'Как подключить чип', filtered ? t72ResetQuick : () => window.__gps61.open());
+    return;
+  }
+  ol.replaceChildren();
   const me = t72Me(rows);
-  // v317: плотная таблица — витрину лидера и «гоночную линию» прячем, сверху «X с до №N» (только если ты в топе), твоя строка закреплена снизу
-  if (lead) { lead.hidden = true; lead.replaceChildren(); }
-  if (line) { line.hidden = true; line.replaceChildren(); }
   const rk = t317Ranks(t317BoardKey(sel, cls), rows);
   const frag = document.createDocumentFragment();
   const sec = (a, b) => { const h = padEl('li', 't72-sec'); h.appendChild(padEl('span', '', a)); if (b) h.appendChild(padEl('span', '', b)); return h; };
@@ -15879,15 +15760,6 @@ async function renderTopsBoard() {
   if (me >= lim) {
     frag.appendChild(sec(T317.zone, [topsCityOn() ? myCity() : '', { today: 'сегодня', week: 'неделя', all: 'всё время' }[_topsPeriod]].filter(Boolean).join(' · ')));
     for (let i = Math.max(lim, me - 2); i <= Math.min(rows.length - 1, me + 1); i++) add(i);
-  }
-  if (me < 0) {
-    const li = padEl('li', 'tb-empty t72-empty t72-notyet');
-    li.appendChild(padEl('b', '', 'Ты ещё не в топе'));
-    li.appendChild(padEl('span', '', 'Сделай засчитанный ' + (sel.kind === 'lap' ? 'круг' : 'замер') + ' — и увидишь своё место и сколько до соседа.' + (rows.length ? ' Последнее место сейчас: ' + t72Fmt(sel, rows[rows.length - 1]._ms) + '.' : '')));
-    const go = padEl('button', 'tb-empty-go t72-btn pri', sel.kind === 'lap' ? 'На трек' : 'Замер'); go.type = 'button';
-    go.addEventListener('click', () => goToView(sel.kind === 'lap' ? 'lap' : 'run'));
-    li.appendChild(go);
-    frag.appendChild(li);
   }
   if (!_t72All && rows.length > lim) {
     const b = padEl('li', 't72-fold'); const bt = padEl('button', '', 'Весь топ · ' + Math.min(rows.length, 100)); bt.type = 'button';
@@ -15906,7 +15778,7 @@ const T317_DENSE = 30;
 const T317_RANK_KEY = 'pitlane-tops-ranks-v317';
 const T317_CHIP_MS = 3 * 864e5; // стрелки места — 3 дня после того, как ты увидел изменение
 function t317BoardKey(sel, cls) {
-  return [sel.kind, sel.id, cls, _topsPeriod, _topsPrep, topsCityOn() ? myCity() : '', document.getElementById('topMyCarOnly')?.checked ? 'car' : '', document.getElementById('topModelFilter')?.value || '', sel.kind === 'lap' ? getTopsWeatherFilter() : ''].join('|');
+  return [sel.kind, sel.id, cls, document.querySelector('#boardGrade').value, topsTodFilter, _topsPeriod, _topsPrep, topsCityOn() ? myCity() : '', document.getElementById('topMyCarOnly')?.checked ? 'car' : '', document.getElementById('topModelFilter')?.value || '', sel.kind === 'lap' ? getTopsWeatherFilter() : ''].join('|');
 }
 const t317Pid = (r) => (r && (r.pilotId || ('n:' + (r.name || '')))) || '';
 /** Прошлые места — только то, что этот телефон уже видел на этой доске (ничего не выдумываем). */
@@ -15931,7 +15803,7 @@ function t317Chip(li, r, i, rk) {
 function t317GapCard(sel, rows, me) {
   const r = rows[me]; const li = padEl('li', 't317-gap');
   const ahead = me > 0 ? rows[me - 1] : null; const below = rows[me + 1] || null;
-  const cap = padEl('span', 't317-gap-cap', ahead ? T317.to(me) + ' · ' + (isMyPilotId(ahead.pilotId) ? 'ты' : clipText(ahead.name || 'пилот', 16)) : T317.lead);
+  const cap = padEl('span', 't317-gap-cap', 'Ты №' + (me + 1) + ' · ' + (ahead ? T317.to(me) + ' · ' + (isMyPilotId(ahead.pilotId) ? 'ты' : clipText(ahead.name || 'пилот', 16)) : T317.lead));
   const big = padEl('div', 't317-gap-big'); const v = padEl('b'); big.appendChild(v); if (sel.kind !== 'lap') big.appendChild(padEl('small', '', T317.s));
   const gapMs = ahead ? r._ms - ahead._ms : (below ? below._ms - r._ms : 0);
   tickNum(v, t72Gap(gapMs), { key: 't317gap:' + sel.kind + sel.id, dur: 780 });
@@ -15974,6 +15846,13 @@ function t317Overtake(rk, me, rowEls, rows) {
 function t73HdrB() { try { const hd = document.querySelector('.brand-bar'); if (!hd || !hd.offsetParent) return; const cs = getComputedStyle(hd); if (cs.position !== 'fixed' && cs.position !== 'sticky') return; const sy = window.scrollY; const r = hd.getBoundingClientRect(); const hb = cs.position === 'fixed' || sy > 0 ? Math.max(0, Math.round(r.bottom)) : Math.round(r.height + (parseFloat(cs.top) || 0)); document.documentElement.style.setProperty('--hdr-b', hb + 'px'); } catch (_) {} }
 window.addEventListener('resize', t73HdrB); setTimeout(t73HdrB, 600);
 function t72ResetQuick() {
+  document.querySelector('#boardGrade').value = 'ab';
+  document.querySelector('#topModelFilter').value = '';
+  document.querySelector('#topValidOnly').checked = true;
+  topsTodFilter = 'all';
+  document.querySelectorAll('#topTodChips .wx-chip').forEach(b => b.classList.toggle('on', b.dataset.tod === 'all'));
+  setTopsWeatherFilter('all', { user: true });
+  searchTrack.value = '';
   for (const id of ['topMyCityOnly', 'topMyCarOnly']) { const c = document.getElementById(id); if (c) c.checked = false; }
   _topsPeriod = 'all'; try { localStorage.setItem('pitlane-tops-period', 'all'); } catch (_) {}
   _topsPrep = 'all'; document.querySelectorAll('#topPrepChips .wx-chip').forEach((x) => x.classList.toggle('on', x.dataset.prep === 'all'));
@@ -15984,15 +15863,6 @@ document.getElementById('t72Lead')?.addEventListener('click', (e) => {
   _disputeCtx = { kind: 'top', board: (_topsSel.kind === 'lap' ? 'lap' : 'drag') + (_topsCls === 'c' ? 'c:' : ':') + _topsSel.id, target: m.dataset.pilot };
   void openPilotProfile(m.dataset.pilot);
 });
-['topsChips', 'topsTracks'].forEach((hid) => document.getElementById(hid)?.addEventListener('click', (e) => {
-  const b = e.target?.closest?.('.tchip');
-  if (!b) return;
-  _topsSel = { kind: b.dataset.kind, id: b.dataset.id || (TRACKS.some((t) => t.id === _topsLastTrack) ? _topsLastTrack : TRACKS[0]?.id) };
-  try { localStorage.setItem(TOPS_SEL_KEY, JSON.stringify(_topsSel)); } catch (_) {}
-  hap(6); _t72Fold = false; _t72All = false;
-  try { b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); } catch (_) {}
-  void renderTopsBoard();
-}));
 document.getElementById('topsBoard')?.addEventListener('click', (e) => {
   const li = e.target?.closest?.('.tb-row[data-pilot]');
   if (li) {
@@ -16388,7 +16258,8 @@ document.addEventListener('click', (e) => {
   const close = () => { sh.classList.add('hidden'); sh.setAttribute('aria-hidden', 'true'); document.documentElement.classList.remove('gps61-on'); };
   const open = () => { hap(8); sh.classList.remove('hidden'); sh.setAttribute('aria-hidden', 'false'); document.documentElement.classList.add('gps61-on'); };
   ['z61Gps', 't61Gps'].forEach((id) => document.getElementById(id)?.addEventListener('click', open));
-  document.getElementById('z61Chip')?.addEventListener('click', () => { try { hap(6); } catch (_) {} void openShopSheet('pitlane-gps'); });
+  document.getElementById('z61Chip')?.addEventListener('click', open);
+  document.getElementById('buyGps')?.addEventListener('click', () => { close(); void openShopSheet('pitlane-gps'); });
   sh.addEventListener('click', (e) => { if (e.target?.closest?.('[data-close61]')) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sh.classList.contains('hidden')) close(); });
   const bar = document.getElementById('extGpsBar');
@@ -16405,7 +16276,7 @@ document.addEventListener('click', (e) => {
       const st = on ? (sim ? 'sim' : 'chip') : (conn ? 'conn' : 'phone');
       const hzT = hz && hz !== '—' ? ' · ' + Math.round(Number(hz)) + ' Гц' : '';
       const V = { chip: 'Чип' + hzT, sim: 'Симулятор' + hzT, conn: 'Чип · подключение…', phone: 'Телефон' }[st];
-      const S = { chip: 'в зачёт топов', sim: 'тест, не в зачёт', conn: '', phone: 'справочно' }[st];
+      const S = { chip: 'внешний GPS', sim: 'тест, не в зачёт', conn: '', phone: 'справочно' }[st];
       row.dataset.src = st; row.dataset.q = bar?.dataset.q || '';
       const a = document.getElementById('z61SrcV'), b = document.getElementById('z61SrcS');
       if (a && a.textContent !== V) a.textContent = V; if (b && b.textContent !== S) b.textContent = S;
@@ -16627,7 +16498,7 @@ async function renderAwards92() {
     const base = { car: mc?.carId || '', carName: mc ? shortCarName(mc.model, mc.carId) : '', nick, pass, spec: mc ? carCardSpec(mc) : null, cardHtml: mc ? carCard293Html(mc.carId || '', mc.model, { tap: true, mods: mods302Get(mods302Key(mc)) }) : '', modsN: mc ? mods302Get(mods302Key(mc)).length : 0 };
     renderShowcase(sc, { ...base, res: computeAwards({ boards: {}, laps: state.laps, tracks: TRACKS, pid }) });
     wl318Mount(sc);
-    const boards = await aw92Boards();
+    const boards = currentUser() && document.querySelector('#view-account.active') ? await aw92Boards() : {};
     renderShowcase(sc, { ...base, res: computeAwards({ boards, laps: state.laps, tracks: TRACKS, pid }) });
     wl318Mount(sc);
     if (pp) renderPassSheet(pp, {
@@ -16999,9 +16870,10 @@ function renderPf6() {
   const nm = document.getElementById('pf6Name'); if (nm) { nm.replaceChildren(pf6NameRow(pf6Nick() || (u ? 'Без ника' : 'Гость'), pp)); if (u && pf6Founder()) nm.appendChild(padEl('span', 'pf6-founder', 'Основатель')); }
   const sub = document.getElementById('pf6Sub');
   if (sub) { const mc = (() => { try { return myCarLocal(); } catch (_) { return null; } })(); sub.textContent = u ? (mc ? shortCarName(mc.model, mc.carId) : 'Машина не выбрана') : 'Войди через Telegram, чтобы попасть в топы'; }
+  document.querySelector('#view-account').classList.toggle('guest', !u);
   const ps = document.getElementById('pf6Pass');
   if (ps) { // v298: минимальная кнопка подписки — без золотой плашки, видна и гостю
-    ps.hidden = false; ps.classList.toggle('on', pf6Active());
+    ps.hidden = !u; ps.classList.toggle('on', pf6Active());
     const until = pf6Active() && PF6.pass.until ? new Date(PF6.pass.until).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) : '';
     // v303: карбоновая пилюля PITLANE PASS с красной линией слева
     ps.replaceChildren(padEl('span', 'pf6-pass-k', 'PITLANE PASS'), padEl('span', 'pf6-pass-v', 'от ' + PASS_STARS_206 + ' Stars ›'));
@@ -17700,7 +17572,7 @@ async function shareStampSync(payload) {
   const t = parseFloat(String(payload.time || '').replace(',', '.'));
   if (!_shareOwn || isLap || payload.ghost || payload.src === 'sim' || payload.valid === false || !(t > 0) || !currentUser() || !isRemoteApi()) return;
   const r = await api.stampMake(payload.type, t).catch(() => null);
-  if (_sharePayload !== payload || !r || !r.stamp) return; // нет записи на сервере — печати нет
+  if (_sharePayload !== payload || r?.stamp?.verified !== true) return; // нет записи на сервере — печати нет
   _shareStamp = r.stamp;
   el.innerHTML = stampSvg(r.stamp, 'c');
   el.hidden = false;
@@ -17715,7 +17587,10 @@ async function openStampSheet(code) {
   const r = await api.stampGet(code).catch(() => null);
   const s = r && r.stamp;
   box.replaceChildren(x, padEl('p', 'chal-k', 'ПРОВЕРКА ПЕЧАТИ · ' + stampCode(String(code).toUpperCase())));
-  if (!s) { box.appendChild(padEl('p', 'chal-msg', 'Кода нет на сервере PITLANE — печать не подтверждена.')); return; }
+  if (s?.verified !== true) {
+    box.appendChild(padEl('p', 'chal-msg', s ? 'Запись в архиве. Подлинность устройства не подтверждена.' : 'Печать не подтверждена.'));
+    return;
+  }
   const fig = padEl('div', 'stamp-fig'); fig.innerHTML = stampSvg(s, 'v'); box.appendChild(fig);
   box.appendChild(padEl('p', 'chal-msg stamp-ok', 'Запись есть на сервере PITLANE: замер прошёл серверную проверку.'));
   const dl = padEl('dl', 'stamp-dl');
@@ -17868,17 +17743,17 @@ function rcClose() {
 async function rcVerdict() {
   const rc = run.rc; if (!rc) return;
   rc.pending = false;
-  rc.ver = /в топе · проверено|в зачёте C · телефон/.test(run.topMsg || '');
+  rc.ver = /в топе · проверено/.test(run.topMsg || '');
   try { const w = cleanWx((state.meas[state.carId] || {}).wx); if (w && rc.splits.length) rc.wx = w; } catch (_) {}
   if (_rc === rc) rcRender();
   const s0100 = rc.splits.find((s) => s.k === '0-100');
   if (rc.ver && s0100 && rc.gps.src !== 'sim' && currentUser() && isRemoteApi() && !rc.stamp) {
     const r = await api.stampMake('0-100', s0100.sec).catch(() => null);
-    if (r && r.stamp) { rc.stamp = r.stamp; save(); if (_rc === rc) rcRender(); }
+    if (r?.stamp?.verified === true) { rc.stamp = r.stamp; save(); if (_rc === rc) rcRender(); }
   }
 }
 function rcFromSlip(sl) {
-  if (sl.rc) return sl.rc;
+  if (sl.rc) return { ...sl.rc, ver: false, stamp: null, pending: false }; // no live proof in archived cards
   const splits = [];
   if (Number(sl.v0100) > 0) splits.push({ k: '0-100', sec: Number(sl.v0100), v: null, d: null });
   if (Number(sl.v100200) > 0) splits.push({ k: '100-200', sec: Number(sl.v100200), v: null, d: null });
@@ -18179,7 +18054,7 @@ async function cpNowPaint() {
 /* ——— v317: контекст для модуля онбординга / итога сезона ——— */
 try { initMotion342(); } catch (_) {} // v342
 if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) window.__qaShare343 = () => openShareCard(buildSharePayload({ type: '0-100', time: '4.21 с', valid: true, src: 'phone', n: 1 })); // только локальная QA-съёмка
-try { initPull343({ view: '#view-tops', refresh: () => renderTopsBoard() }); } catch (_) {} // v343: потянуть вниз — обновить топ
+try { initPull343({ view: '#view-tops', refresh: () => { boardCache.clear(); return renderTopsBoard(); } }); } catch (_) {} // v343: потянуть вниз — обновить топ
 initV317({
   hap: (ms) => { try { hap(ms); } catch (_) {} },
   hasAnyRun: () => hasAnyRun(), myCarLocal: () => myCarLocal(),
@@ -18196,9 +18071,9 @@ initV317({
   cityRank: async () => { // место в топе 0–100 своего города — по серверному топу города; нет города / не в топе — null
     const city = myCity(); if (!city || !isRemoteApi()) return null;
     let best = null;
-    for (const cls of ['ab', 'c']) {
+    for (const cls of ['ab']) {
       let rows = []; try { rows = (await api.listDrag('0-100', { cls, city })) || []; } catch (_) { rows = []; }
-      rows = cls === 'c' ? rows.filter((r) => r && r.gps && r.valid !== false && r.gpsQ === 'C' && r.cls === 'c') : (() => { try { return filterTopRows(rows); } catch (_) { return rows; } })();
+      rows = filterTopRows(rows, { model: '' }).filter(r => r.verified === true && r.chip === 1);
       rows = rows.filter((r) => Number(r.t) > 0).sort((a, b) => Number(a.t) - Number(b.t));
       const i = rows.findIndex((r) => r && r.pilotId && isMyPilotId(r.pilotId));
       if (i >= 0 && (!best || i + 1 < best.rank)) best = { rank: i + 1, n: rows.length, cls, city };
@@ -18388,6 +18263,9 @@ initV318({ hap: (ms) => hap(ms), photoFor: (p) => { try { const r = resolveCar29
           }
         } catch (_) {}
         try { showAppToast('Сначала сделай замер'); } catch (_) {}
+      } else if (act === 'chip') {
+        closeShopSheet();
+        window.__gps61.open();
       } else if (act === 'profile') {
         try { closeShopSheet(); } catch (_) {}
         goToView('account');

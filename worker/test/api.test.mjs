@@ -102,11 +102,11 @@ const tok2 = r.data.token; const uuid2 = r.data.pilotId;
 ok(r.status === 200 && /^p_/.test(uuid2) && r.data.user.pilotId === uuid2, 'verify → session with uuid ' + uuid2);
 const straightBody = dragBody('0-100', 3.99, { name: 'Тест', car: 'M2' });
 r = await call(env, 'POST', '/tops/straight/bmw-m2', { token: tok2, body: straightBody });
-ok(r.status === 200 && r.data.some((x) => x.pilotId === uuid2), 'POST straight ok, row pilotId=uuid');
+ok(r.status === 422 && r.data.code === 'chip_unverified' && r.data.personal.pilotId === uuid2, 'private calculation bound to session UUID');
 noPhone('POST straight response', r.text, PHONE, PHONE2);
 await call(env, 'PUT', '/me/car', { token: tok2, body: { model: 'M2', tyre: 'Pilot Sport 4S' } }); // v97: active car required
 r = await call(env, 'POST', '/tops/lap/sochi', { token: tok2, body: lapBody('2:00.100', { name: 'Тест', car: 'M2', avatar: 'data:image/png;base64,BBBB' }) });
-ok(r.status === 200, 'POST lap ok');
+ok(r.status === 422 && !r.data.stored && r.data.code === 'chip_unverified', 'lap not published');
 r = await call(env, 'POST', '/pulse', { token: tok2, body: { text: 'first post', who: '' } });
 ok(r.status === 200 && r.data[0].who === 'Тест', 'pulse name from session nick');
 const envNoNick = mkEnv();

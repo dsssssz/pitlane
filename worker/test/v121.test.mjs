@@ -1,6 +1,6 @@
 // v121: бот как двигатель возврата — уведомления только по реальным событиям. Всё на моках (MemKV + перехват Telegram).
 // node test/v121.test.mjs
-import rawWorker, { tgWebhookPath } from '../src/index.js';
+import rawWorker, { tgWebhookPath } from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { dragBody } from './traces.mjs';

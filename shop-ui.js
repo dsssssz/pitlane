@@ -42,7 +42,6 @@ function priceBlock(p, big) {
     w.appendChild(el('span', 'shop-pb-offer', '−' + fmtRub(p.price - FOUNDERS.price) + ' первым ' + FOUNDERS.limit));
     w.appendChild(el('span', 'shop-pb-left', 'осталось ' + st.founders.left + ' из ' + FOUNDERS.limit));
   } else if (gated(p)) w.appendChild(el('span', 'shop-pb-soon', 'Скоро · после проверки точности'));
-  if (isChip(p)) w.appendChild(el('span', 'shop-pb-note', 'вдвое дешевле Dragy'));
   return w;
 }
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -94,7 +93,8 @@ function viewList() {
   for (const [k, lab] of SHOP_CATS) { const b = el('button', 'shop-tab' + (st.cat === k ? ' on' : ''), lab); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(st.cat === k)); b.addEventListener('click', () => { st.cat = k; D.hap?.(4); render(); }); tabs.appendChild(b); }
   f.appendChild(tabs);
   const grid = el('div', 'shop-grid');
-  visibleProducts().filter((p) => st.cat === 'all' || p.cat === st.cat).forEach((p, i) => {
+  const products = visibleProducts().filter(p => st.cat === 'all' || p.cat === st.cat);
+  products.filter(p => isChip(p) || p.status !== 'soon').sort((a,b) => Number(isChip(b)) - Number(isChip(a))).forEach((p, i) => {
     const c = el('article', 'shop-card' + (i === 0 ? ' shop-card-hero' : '')); c.dataset.product = p.id;
     const open = el('button', 'shop-card-open'); open.type = 'button'; open.setAttribute('aria-label', p.title + ' — подробнее');
     if (p.gallery?.[0]) open.appendChild(picture(p.gallery[0], 'shop-card-img', i < 3)); else open.appendChild(soonPh('shop-card-img'));
@@ -106,10 +106,17 @@ function viewList() {
     c.appendChild(open);
     const pre = el('button', 'shop-pre', orderable(p) ? (isChip(p) ? 'Оставить заявку' : 'В корзину') : statusOf(p).label); pre.type = 'button'; pre.disabled = !orderable(p);
     pre.addEventListener('click', async () => { D.hap?.(8); cart.add(p.id); if (isChip(p)) { if (!D.currentUser()) { D.close?.(); D.needLogin('Чтобы оставить заявку, войдите — так мы сможем с вами связаться'); return; } if (st.tg === undefined) { pre.disabled = true; await loadOrders(); pre.disabled = false; } push({ k: 'form' }); } else render(); });
-    if (!gated(p)) c.appendChild(pre);
+    if (orderable(p)) c.appendChild(pre);
     grid.appendChild(c);
   });
   f.appendChild(grid);
+  const soon = products.filter(p => !isChip(p) && p.status === 'soon');
+  if (soon.length) {
+    const section = el('section', 'shop-subs');
+    section.appendChild(el('h3', 'shop-h3', 'Скоро'));
+    for (const p of soon) section.appendChild(el('p', 'shop-muted', p.title));
+    f.appendChild(section);
+  }
   if (SHOP_SUBS.length) {
     const sec = el('section', 'shop-subs'); const sh = el('div', 'shop-subs-h'); sh.append(el('h3', 'shop-h3', 'Подписки'), el('span', 'shop-badge', 'Скоро')); sec.appendChild(sh);
     for (const s of SHOP_SUBS) { const c = el('div', 'shop-plan'); const t = el('div', 'shop-plan-t'); t.appendChild(el('b', '', s.title)); t.appendChild(el('span', 'shop-badge', 'Скоро')); c.appendChild(t); c.appendChild(el('p', 'shop-muted', s.subtitle)); sec.appendChild(c); }

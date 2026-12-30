@@ -1,4 +1,4 @@
-globalThis.PL_PHONE_TOPS = true; // v247: по умолчанию телефон в топ не идёт — тут проверяется прежний зачёт C
+// Current policy, no legacy phone opt-in.
 // v105: честный drag — топ 0–100 / 100–200 / 80–120 / ¼ мили только внешний приёмник ≥10 Гц, A/B,
 // без симулятора; общая функция порогов клиента и сервера — node test/v105.test.mjs (MemKV)
 import rawWorker from '../src/index.js';
@@ -51,25 +51,25 @@ console.log('\n[drag top: external ≥10 Hz only]');
 let seed = 10;
 for (const [disc, t] of [['0-100', 4.4], ['100-200', 9.1], ['80-120', 2.6], ['402m', 12.3]]) {
   let r = await call('POST', '/tops/drag/' + disc, { token: A.token, body: dragBody(disc, t, {}, { src: 'phone', hz: 1, seed: seed++ }) });
-  ok(r.status === 200 && r.data.cls === 'c' && r.data.rows.every((x) => x.gpsQ === 'C'), `v118 ${disc}: phone → зачёт C`, r);
+  ok(r.status === 422 && r.data.code === 'phone_source', 'phone is personal only', r);
   r = await call('POST', '/tops/drag/' + disc, { token: A.token, body: dragBody(disc, t, {}, { src: 'sim', hz: 10, seed: seed++ }) });
   ok(r.status === 422 && r.data.code === 'simulator', `${disc}: simulator → 422 simulator`, r);
   r = await call('POST', '/tops/drag/' + disc, { token: A.token, body: dragBody(disc, t, {}, { src: 'ext', hz: 5, seed: seed++ }) });
-  ok(r.status === 200 && r.data.cls === 'c', `v118 ${disc}: external 5 Hz → зачёт C`, r);
+  ok(r.status === 422 && r.data.code === 'low_hz', '5 Hz cannot publish', r);
   r = await call('POST', '/tops/drag/' + disc, { token: A.token, body: dragBody(disc, t, {}, { src: 'ext', hz: 10, acc: 20, seed: seed++ }) });
   ok(r.status === 422 && r.data.code === 'gps_c', `${disc}: external 10 Hz but ±20 m → 422 gps_c`, r);
   const body = dragBody(disc, t, { t: 1.11 }, { src: 'ext', hz: 10, seed: seed++ });
   r = await call('POST', '/tops/drag/' + disc, { token: A.token, body });
-  const rows = Array.isArray(r.data) ? r.data : r.data?.rows || [];
-  const mine = rows[0];
+
+  const mine = r.data.personal;
   const expect = dragTime(decodeTrace(body.trace).pts, disc);
-  ok(r.status === 200 && mine && mine.src === 'ext' && (mine.gpsQ === 'A' || mine.gpsQ === 'B'), `${disc}: external 10 Hz A/B → accepted`, r);
+  ok(r.status === 422 && r.data.code === 'chip_unverified' && mine && mine.src === 'ext' && (mine.gpsQ === 'A' || mine.gpsQ === 'B'), `${disc}: external 10 Hz A/B → personal only`, r);
   ok(mine && near(mine.t, expect, 0.011) && !near(mine.t, 1.11, 0.05), `${disc}: server time = same dragTime(trace), client t ignored`, { mine, expect });
 }
 console.log('\n[straight 0–100 card top follows the same rule]');
 {
   let r = await call('POST', '/tops/straight/m4csl', { token: A.token, body: { name: 'Мага', ...dragBody('0-100', 4.6, {}, { src: 'phone', hz: 1, seed: 99 }) } });
-  ok(r.status === 200 && r.data.cls === 'c' && r.data.rows[0]?.gpsQ === 'C', 'v118: straight via phone → зачёт C (не в A/B-список машины)', r.data);
+  ok(r.status === 422 && r.data.code === 'phone_source', 'phone is personal only', r);
   const ab = await call('GET', '/tops/straight/m4csl');
   ok(Array.isArray(ab.data) && ab.data.length === 0, 'v118: A/B-список машины пуст после телефонного 0–100', ab.data);
 }
