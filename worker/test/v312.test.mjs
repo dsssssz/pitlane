@@ -1,6 +1,6 @@
 // v312: чат без вытеснения фото, доска кругов держит быстрые, ник только из аккаунта, честные карточки,
 // Stories — только автор, лимиты по IP без KV, возврат Stars за Pass / номер — node test/v312.test.mjs
-import rawWorker, { tgWebhookPath } from '../src/index.js';
+import rawWorker, { tgWebhookPath } from './legacy-board.mjs';
 import { MemKV } from './kvmock.mjs';
 import { lapBody, dragBody } from './traces.mjs';
 let fails = 0;
@@ -95,10 +95,10 @@ const fake = r.data.id;
 r = await call('GET', '/share/' + fake);
 ok(r.data.valid === false && r.data.srvOk === false && r.data.nick === 'Артём', 'GET: valid=false, srvOk=false, ник из аккаунта', r.data);
 r = await call('POST', '/share', { token: A.token, body: { payload: { car: 'M2', type: 'lap', trackId: 'sochi', time: board[0].t, ms: board[0].ms, gpsQ: 'C' } } });
-ok(r.status === 200 && r.data.srvOk === true, 'карточка реального круга из топа — подтверждена', r.data);
+ok(r.status === 200 && r.data.srvOk === false, 'совпадение с архивом не подтверждает устройство', r.data);
 const real = r.data.id;
 r = await call('GET', '/share/' + real);
-ok(r.data.valid === true && r.data.srvOk === true && r.data.gpsQ === board[0].gpsQ, 'GET: подтверждена, GPS-класс — с сервера', r.data);
+ok(r.data.valid === false && r.data.srvOk === false, 'GET: архивная карточка без подтверждения', r.data);
 await kv.put('share:legacy3120', JSON.stringify({ car: 'M2', nick: 'X', type: '0-100', time: '2.0', valid: true, gpsQ: 'A' }));
 ok((await call('GET', '/share/legacy3120')).data.srvOk === false, 'старая карточка без автора — не подтверждена');
 const sj = new Uint8Array(600); sj[0] = 0xff; sj[1] = 0xd8; sj[2] = 0xff;

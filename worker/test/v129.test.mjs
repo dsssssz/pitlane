@@ -10,7 +10,14 @@ const kv = new MemKV(); const env = { PITLANE: kv, SMS_DEMO: '1' }; let ip = 1;
 const call = async (m, p, { body, token, dev } = {}) => { const h = { Origin: 'https://dsssssz.github.io', 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.129.' + (ip >> 8) + '.' + (ip++ % 250) }; if (token) h.Authorization = 'Bearer ' + token; if (dev) h['X-Device'] = dev; const r = await worker.fetch(new Request('https://api.test' + p, { method: m, headers: h, body: body ? JSON.stringify(body) : undefined }), env); const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = t; } return { status: r.status, data: d }; };
 const login = async (ph, nick) => { const o = await call('POST', '/auth/otp', { body: { phone: ph } }); const v = await call('POST', '/auth/verify', { body: { phone: ph, code: o.data.demoCode, nick } }); return { token: v.data.token, id: v.data.pilotId, dev: 'dev129' + ph.slice(-6) }; };
 let seed = 900;
-const lap = async (P, t, weather = 'dry') => call('POST', '/tops/lap/sochi', { token: P.token, dev: P.dev, body: lapBody(t, { weather }, { seed: seed++ }) });
+// Recreate archived rows from personal calculations without publishing them.
+const lap = async (P, t, weather = 'dry') => {
+  const result = await call('POST', '/tops/lap/sochi', { token: P.token, dev: P.dev, body: lapBody(t, { weather }, { seed: seed++ }) });
+  const rows = JSON.parse(await kv.get('lap:sochi') || '[]');
+  rows.push({ ...result.data.personal, gps: true, valid: true, srv: 1, pilotId: P.id, weather, at: Date.now() });
+  await kv.put('lap:sochi', JSON.stringify(rows));
+  return result;
+};
 const A = await login('79012900001', 'Мага'); const B = await login('79012900002', 'Артём'); const C = await login('79012900003', 'Лиза'); const D = await login('79012900004', 'Дима');
 for (const [P, car] of [[A, ['BMW M2', 'g87-m2']], [B, ['BMW M2', 'g87-m2']], [C, ['Porsche 911 GT3', 'gt3']], [D, ['BMW M2', 'g87-m2']]]) await call('PUT', '/me/car', { token: P.token, body: { model: car[0], carId: car[1], tyre: 'street' } });
 
@@ -22,7 +29,7 @@ ok((await call('GET', '/tops/lap/..%2Fx/me', { token: A.token })).status === 400
 
 console.log('[место, срез машины, сектор]');
 const s1 = [await lap(A, '1:58.0'), await lap(A, '1:56.5'), await lap(A, '1:57.2'), await lap(B, '1:55.0'), await lap(C, '1:54.0'), await lap(D, '1:59.5'), await lap(D, '1:52.0', 'wet')];
-ok(s1.every((x) => x.status === 200), 'круги приняты', s1.map((x) => x.status + ':' + (x.data?.code || '')));
+ok(s1.every(x => x.status === 422 && x.data.code === 'chip_unverified'), 'архив читается без новой публикации');
 r = await call('GET', '/tops/lap/sochi/me', { token: A.token });
 const h = r.data.ab;
 ok(h.cond === 'dry' && h.overall && h.overall.pos === 3 && h.overall.of === 4, 'на сухом 3-й из 4 (мокрый круг Димы не считается)', h.overall);
@@ -45,6 +52,6 @@ ok(/Ты здесь \$\{h\.overall\.pos\}-й из \$\{h\.overall\.of\}/.test(app
 ok(/function thChart\(host, laps\)/.test(app) && /createElementNS\(NS, 'svg'\)/.test(app), 'мини-график прогресса (SVG через DOM)');
 const blk = app.slice(app.indexOf('/* ——— v129'), app.indexOf('/* ——— view enter hooks'));
 ok(!/innerHTML/.test(blk), 'v129 — только textContent/DOM');
-ok(/Здесь ещё нет твоих зачтённых кругов/.test(blk) && /Войди и проедь круг/.test(blk), 'честные пустые состояния');
+ok(/Здесь ещё нет твоих зачтённых кругов/.test(blk) && /Личные круги сохраняются на устройстве/.test(blk), 'честные пустые состояния');
 ok(/const APP_VERSION = 'v(?:[2-9]\d\d|1(29|[3-9]\d))'/.test(app), 'APP_VERSION ≥ v129');
 console.log(fails ? `\n${fails} FAIL` : '\nOK'); process.exit(fails ? 1 : 0);

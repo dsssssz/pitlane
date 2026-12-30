@@ -1,7 +1,7 @@
 globalThis.PL_PHONE_TOPS = true; // v247: по умолчанию телефон в топ не идёт — тут проверяется прежний зачёт C
 // v107: антифрод — аккаунт + хэш устройства, дедуп трека между аккаунтами, без чужих координат,
 // дуэли (A/B, без сима, спринт без телефона, ничья, истёкшая ссылка), «Оспорить» — node test/v107.test.mjs
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { lapBody, dragBody } from './traces.mjs';

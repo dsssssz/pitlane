@@ -20,18 +20,21 @@ const A = await login('79002820001', 'Мага'), B = await login('79002820002',
 let r = await call('POST', '/stamp', { token: A.token, body: { disc: '0-100', t: 4.6 } });
 ok(r.status === 409 && r.data.code === 'no_run', 'печать без записи — нет', r.data);
 const p = await call('POST', '/tops/drag/0-100', { token: A.token, body: dragBody('0-100', 4.6) });
-const t = p.data?.row?.t ?? p.data?.t ?? (await call('GET', '/tops/drag/0-100?cls=ab')).data?.[0]?.t ?? 4.6;
-let rows = (await call('GET', '/tops/drag/0-100')).data; rows = Array.isArray(rows) ? rows : (rows.rows || []);
-const tt = rows.find((x) => x.nick === 'Мага')?.t ?? t;
-r = await call('POST', '/stamp', { token: A.token, body: { disc: '0-100', t: tt } });
-ok(r.status === 200 && /^[2-9A-HJ-NP-Z]{8}$/.test(r.data.stamp?.code) && r.data.stamp.nick === 'Мага', 'печать создана из строки доски', r.data);
-const code = r.data.stamp?.code;
-const r2 = await call('POST', '/stamp', { token: A.token, body: { disc: '0-100', t: tt } });
-ok(r2.data.stamp?.code === code, 'повтор — тот же код');
+ok(p.status === 422 && p.data.code === 'chip_unverified', 'публикация отклонена');
+const tt = p.data.personal.t;
+const legacy = { pilotId: A.id, t: tt, chip: 1, srv: 1, valid: true, gpsQ: 'A', src: 'ext' };
+await env.PITLANE.put('drag:0-100', JSON.stringify([legacy]));
+for (let i = 0; i < 2; i++) {
+  r = await call('POST', '/stamp', { token: A.token, body: { disc: '0-100', t: tt } });
+  ok(r.status === 409 && r.data.code === 'chip_unverified', 'архивная запись не выдаёт печать');
+}
+ok(!env.PITLANE.dump().some(([k]) => k.startsWith('stamp')), 'печати не создаются даже при повторе');
+const code = 'ABCDEFGH';
+await env.PITLANE.put('stamp:' + code, JSON.stringify({ ...legacy, code, verified: true }));
 r = await call('POST', '/stamp', { token: B.token, body: { disc: '0-100', t: tt } });
 ok(r.status === 409, 'чужое время — не печатается');
 r = await call('GET', '/stamp/' + code);
-ok(r.status === 200 && r.data.stamp.t > 0 && !JSON.stringify(r.data).includes('pilotId') && !JSON.stringify(r.data).includes('7900'), 'проверка публичная, без id/телефонов', r.data);
+ok(r.status === 200 && r.data.stamp.verified === false && r.data.stamp.t > 0 && !JSON.stringify(r.data).includes('pilotId') && !JSON.stringify(r.data).includes('7900'), 'проверка публичная, без id/телефонов', r.data);
 r = await call('GET', '/stamp/AAAAAAAA');
 ok(r.status === 404, 'неизвестный код — 404');
 console.log(fails ? fails + ' FAIL' : 'OK'); process.exit(fails ? 1 : 0);

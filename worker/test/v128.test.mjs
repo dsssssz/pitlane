@@ -1,5 +1,5 @@
 // v128: погода заезда (Open-Meteo, сервер, кэш по сетке) — node test/v128.test.mjs. Сеть не трогаем: только мок __wxFetch.
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { dragBody, lapBody } from './traces.mjs';

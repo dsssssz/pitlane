@@ -1,6 +1,6 @@
 // v131: подписка на пилота / команду + уведомление в бот об улучшении. Всё на моках (MemKV + перехват Telegram).
 // node test/v131.test.mjs
-import rawWorker, { tgWebhookPath } from '../src/index.js';
+import rawWorker, { tgWebhookPath } from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { dragBody, lapBody } from './traces.mjs';

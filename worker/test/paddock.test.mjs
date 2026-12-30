@@ -109,6 +109,17 @@ await call('PUT', '/me/car', { token: B.token, body: { model: 'Supra', tyre: 'PS
 await call('POST', '/tops/lap/sochi', { token: A.token, body: lapBody('2:01.500', { name: 'Алиса', car: 'BMW M2' }) });
 await call('POST', '/tops/lap/sochi', { token: A.token, body: lapBody('2:02.000', { name: 'Алиса', car: 'BMW M2' }, { seed: 9 }) });
 await call('POST', '/tops/lap/sochi', { token: B.token, body: lapBody('1:59.000', { name: 'Боб', car: 'Supra' }) });
+const own = await call('GET', '/pilot/' + A.id, { token: A.token });
+ok(own.data.car === 'BMW M2' && !own.data.best.laps.length, 'own car without a single publication');
+// Pre-existing personal history remains readable even with publication paused.
+const historical = { pilotId: A.id, car: 'BMW M2', gps: true, valid: true, srv: 1, gpsQ: 'A', at: Date.now() };
+await kv.put('ptops:' + A.id, JSON.stringify({ s: ['bmw-m2'], l: ['sochi'] }));
+await kv.put('straight:bmw-m2', JSON.stringify([{ ...historical, t: 4.31 }, { ...historical, t: 4.12 }, { ...historical, t: 3.2, gpsQ: 'C' }]));
+await kv.put('lap:sochi', JSON.stringify([
+  { ...historical, t: '2:01.500', ms: 121500, sectors: [40500,81000,121500] },
+  { ...historical, t: '2:02.000', ms: 122000 },
+  { ...historical, pilotId: B.id, t: '1:59.000', ms: 119000 },
+]));
 r = await call('GET', '/pilot/' + A.id, { token: B.token });
 const pr = r.data;
 ok(r.status === 200 && pr.nick === 'Алиса' && pr.car === 'BMW M2', 'profile: nick + car');

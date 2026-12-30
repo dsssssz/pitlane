@@ -66,7 +66,7 @@ ok(r.status === 409 && r.data.code === 'NO_CAR', 'v97: lap without active car �
 r = await call(env, 'PUT', '/me/car', { token: A.token, body: { model: 'M2<svg/onload=1>', tyre: 'PS4S' } });
 ok(r.status === 200 && !/[<>]/.test(r.data.car.model), 'v97: active car set, angle brackets stripped');
 r = await call(env, 'POST', '/tops/lap/sochi', { token: A.token, body: lap() });
-ok(r.status === 200, 'valid lap accepted (server time from raw points)');
+ok(r.status === 422 && r.data.code === 'chip_unverified' && r.data.personal.ms === 120100, 'valid lap timed but not published');
 for (const [label, body, code] of [
   ['no raw trace', { name: 'A', t: '2:00.100', ms: 120100, gps: true, valid: true, gpsQ: 'A' }, 'no_trace'],
   ['manual finish', lap({ how: 'manual' }), 'manual_finish'],
@@ -78,7 +78,8 @@ for (const [label, body, code] of [
   ok(r.status === 422 && r.data.code === code, 'rejects ' + label + ' → ' + code);
 }
 r = await call(env, 'POST', '/tops/lap/sochi', { token: A.token, body: { ...lapBody('2:01.000'), t: '0:30.000', ms: 30000, dist: 'abc', slipAvg: 1e9, avgAcc: -5, hz: 1e6, gpsQ: 'A' } });
-const row = r.data.find((x) => Math.abs(x.ms - 121000) < 300);
+const row = r.data.personal;
+ok(r.status === 422 && Math.abs(row.ms - 121000) < 300, 'recomputed time on denied lap');
 ok(row && row.slipAvg === undefined && row.avgAcc >= 0 && row.hz === 10 && row.dist > 5000, 'client time / numbers ignored — server values from points');
 for (const t of [0.4, -3, 0, 1e9, 'x']) {
   r = await call(env, 'POST', '/tops/straight/m2', { token: A.token, body: { name: 'A', car: 'M2', t, gps: true, valid: true, gpsQ: 'A' } });

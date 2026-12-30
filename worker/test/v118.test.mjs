@@ -2,7 +2,7 @@ globalThis.PL_PHONE_TOPS = true; // v247: по умолчанию телефон
 // v118: телефон в соревновании — отдельный зачёт C (топы разгонов и кругов, дуэли внутри класса), антифрод с порогами
 // под ~1 Гц, удаление аккаунта чистит доски C, chase не держит старую скорость вне трассы — node test/v118.test.mjs
 import { readFileSync } from 'node:fs';
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { lapBody, dragBody } from './traces.mjs';
@@ -155,8 +155,8 @@ const app = readFileSync(new URL('../../app.js', import.meta.url), 'utf8');
 const method = readFileSync(new URL('../../method.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
 ok(!/телефон · не в топ/.test(app) && !/телефон · не в топ/.test(method), 'нет «телефон · не в топ» в app.js и method.html');
-ok(/телефон · зачёт C/.test(app) && /зачёт C/.test(method) && /±0,3 с/.test(method), '«телефон · зачёт C» + точность в методике');
-ok(/справочно · телефон · зачёт C/.test(app), 'пометка «справочно» сохранена');
+ok(/без публичного зачёта C/.test(method) && !/Топ <strong>C/.test(method), 'методика не обещает зачёт C');
+ok(/телефон · справочно/.test(app) && !/отдельный топ/.test(method), 'телефон справочно, без публичного рейтинга');
 ok(!/interpolateCross/.test(app), 'interpolateCross удалён');
 ok(/p\.n = tp\.n/.test(app), 'шейр берёт паспорт итога (весь трек), а не срез на 0–100');
 const ver = (app.match(/APP_VERSION = '(v\d+)'/) || [])[1];

@@ -1,5 +1,5 @@
 // v113: car passport + preparation class (pilot's word) on runs, tops class filter — node test/v113.test.mjs
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { lapBody, dragBody } from './traces.mjs';

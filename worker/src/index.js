@@ -1,3 +1,4 @@
+import { boardStatus, admitToBoard, hasDeviceProof } from './board-access.js';
 import { PulseHub, pulseOp, PULSE_CID_RE } from './pulsehub.js';
 import { passRoute, passPreCheckout, passSuccessfulPayment, isPassPayload, attachPass, passSalesOn, passRefunded } from './paddock.js'; // v192 Paddock Pass
 import { runWeather, publicWx } from './wx.js';
@@ -611,14 +612,25 @@ function rejectRun(code, headers) {
   return json({ error: code, code }, 422, headers);
 }
 
-/** Public tops: GPS + valid !== false; A/B preferred (C kept only if valid true and no teleport). */
-// A trace grade and a matching Wi-Fi split cannot establish device identity.
-// No trusted hardware verifier exists yet. Never accept a client/KV flag as proof.
-// Keep legacy personal history readable and reject before any ranking side effects.
-const verifyDeviceOrigin = null;
+// Legacy callers expect an array. The compact UI explicitly negotiates v2.
+function boardResponse(url, rows, headers) {
+  const data = publicRows(rows);
+  return json(url.searchParams.get('board') === '2'
+    ? { status: boardStatus, rows: data } : data, 200, headers);
+}
+
+// Return the pilot's own server calculation without claiming a public result,
+// persisting raw points, consuming the trace or triggering any ranking effects.
+function personalOnly(row, headers) {
+  const { t, ms, track, sectors, gpsQ, src, hz, avgAcc, dist, car, tyre, pilotId } = row;
+  return json({
+    ok: false, stored: false, code: 'chip_unverified', error: 'chip_unverified',
+    personal: { t, ms, track, sectors, gpsQ, src, hz, avgAcc, dist, car, tyre, pilotId },
+  }, 422, headers);
+}
+
 function publicEligible(row) {
-  return isValidGpsRow(row) && row.src === 'ext' && row.cls !== 'c'
-    && verifyDeviceOrigin?.(row) === true;
+  return (isValidGpsRow(row) || isClassCRow(row)) && admitToBoard(row);
 }
 
 function isValidGpsRow(r) {
@@ -658,7 +670,7 @@ const PUBLIC_ROW_FIELDS = ['pn', 'sw',
 function publicTopRow(r) {
   if (!r || typeof r !== 'object') return null;
   const out = { name: safeName(r.name) };
-  if (publicEligible(r)) { out.chip = 1; out.verified = true; }
+  if (publicEligible(r) && hasDeviceProof(r)) { out.chip = 1; out.verified = true; }
   for (const k of PUBLIC_ROW_FIELDS) {
     if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   }
@@ -1098,14 +1110,14 @@ function sanitizeRunAtt(r) {
 }
 function publicRunAtt(r) {
   const x = sanitizeRunAtt(r); if (!x) return null;
-  return { ...x, ...(r.ok === 1 && publicEligible(r) ? { ok: 1 } : {}) };
+  return { ...x, ...(r.ok === 1 && hasDeviceProof(r) ? { ok: 1 } : {}) };
 }
 /** v258: замер подтверждается, если такой же результат пилота лежит в топе (A/B или C). Источник — из строки топа. */
 async function verifyRunAtt(kv, pid, run) {
   for (const c of ['ab', 'c']) {
     const rows = await readList(kv, boardKey('drag', run.d, c));
     const r = rows.find((x) => publicEligible(x) && x.pilotId === pid && Math.abs(Number(x.t) - run.t) < 0.006);
-    if (r) { run.ok = 1; run.src = r.src === 'ext' ? 'chip' : 'phone'; if (!run.car && typeof r.car === 'string') run.car = cleanLabel(r.car, 60); return run; }
+    if (r && hasDeviceProof(r)) { run.ok = 1; run.src = r.src === 'ext' ? 'chip' : 'phone'; if (!run.car && typeof r.car === 'string') run.car = cleanLabel(r.car, 60); return run; }
   }
   run.src = 'phone'; // неподтверждённый — никогда не «чип»
   return run;
@@ -1279,7 +1291,10 @@ async function buildPilotProfile(kv, pid, viewer) {
   const mine = pulse.filter((r) => r && r.pilotId === pid).sort((a, b) => (b.at || 0) - (a.at || 0));
   mine.forEach(seen);
   const likesReceived = mine.reduce((n, r) => n + (Array.isArray(r.likes) ? r.likes.length : 0), 0);
-  const car = lastCar.car && !containsPhone(lastCar.car) ? cleanLabel(lastCar.car, 80) : '';
+  // Only the owner can see a model that has never appeared publicly.
+  const model = viewer === pid ? (await loadMyCar(kv, pid, ROOM_H))?.model : '';
+  const label = model || lastCar.car;
+  const car = label && !containsPhone(label) ? cleanLabel(label, 80) : '';
   return {
     pilotId: pid,
     nick: safeName(rec.nick || meta.nick, 'Пилот'),
@@ -1379,7 +1394,7 @@ async function shareRunMatch(kv, pid, out) {
     const tol = Math.max(150, ms * 0.005);
     for (const c of ['ab', 'c']) {
       const r = (await readList(kv, boardKey('lap', out.trackId, c))).find((x) => x && x.pilotId === pid && (c === 'c' ? isClassCRow(x) : isValidGpsRow(x)) && Math.abs(lapMsOf(x) - ms) <= tol);
-      if (r) return { ok: true, gpsQ: r.gpsQ };
+      if (r && hasDeviceProof(r)) return { ok: true, gpsQ: r.gpsQ };
     }
     return { ok: false };
   }
@@ -1387,7 +1402,7 @@ async function shareRunMatch(kv, pid, out) {
   if (!(t > 0)) return { ok: false };
   for (const c of ['ab', 'c']) {
     const r = (await readList(kv, boardKey('drag', out.type, c))).find((x) => x && x.pilotId === pid && (c === 'c' ? isClassCRow(x) : isValidGpsRow(x)) && Math.abs(Number(x.t) - t) < 0.006);
-    if (r) return { ok: true, gpsQ: r.gpsQ };
+    if (r && hasDeviceProof(r)) return { ok: true, gpsQ: r.gpsQ };
   }
   return { ok: false };
 }
@@ -3735,7 +3750,7 @@ export default {
           const payload = sanitizeSharePayload(rec);
           if (!payload) return json({ error: 'not found' }, 404, headers);
           // v312: «подтверждено» — только для карточек, которые сервер сверил с топом при создании
-          payload.srvOk = !!(rec && isPilotUuid(rec.pid) && rec.srvOk === true);
+          payload.srvOk = !!(rec && isPilotUuid(rec.pid) && rec.srvOk === true && hasDeviceProof(rec));
           if (!payload.srvOk) payload.valid = false;
           return json(payload, 200, headers);
         } catch {
@@ -3747,11 +3762,11 @@ export default {
       m = path.match(/^\/tops\/straight\/([^/]+)$/);
       if (req.method === 'GET' && m) {
         const carId = safeDecode(m[1]);
-        if (!slugOk(carId)) return json([], 200, headers);
+        if (!slugOk(carId)) return boardResponse(url, [], headers);
         let rows = (await readList(env.PITLANE, `straight:${carId}`))
           .filter(publicEligible)
           .sort((a, b) => a.t - b.t);
-        return json(publicRows(rows), 200, headers);
+        return boardResponse(url, rows, headers);
       }
       if (req.method === 'POST' && m) {
         const denied = requireAuth(pilot, headers);
@@ -3764,14 +3779,14 @@ export default {
         const res = sanitizeStraight(body, pilot);
         if (res.code) return rejectRun(res.code, headers);
         const row = res.row;
-        if (!publicEligible(row)) return rejectRun('chip_unverified', headers);
-        { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
         // reject forged pilot ids in body
         if (body?.pilotId && String(body.pilotId) !== pilot.id) {
           return json({ error: 'pilot mismatch' }, 403, headers);
         }
         row.pilotId = pilot.id;
         row.carId = row.carId || carId;
+        if (!publicEligible(row)) return personalOnly(row, headers);
+        { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
         Object.assign(row, carClassStamp(await loadMyCar(env.PITLANE, pilot.id, ROOM_H), row)); // v113
         await applyWeather(env, row, res.geo); // v128
         const after280 = async () => { // v280: сезон города + «Вызов» (0–100 идёт этим путём)
@@ -3819,7 +3834,7 @@ export default {
       m = path.match(/^\/tops\/lap\/([^/]+)$/);
       if (req.method === 'GET' && m) {
         const trackId = safeDecode(m[1]);
-        if (!slugOk(trackId)) return json([], 200, headers);
+        if (!slugOk(trackId)) return boardResponse(url, [], headers);
         const wx = sanitizeWeather(url.searchParams.get('weather'));
         const cls = clsParam(url); // v118: ?cls=c — зачёт C (телефон)
         let rows = (await readList(env.PITLANE, boardKey('lap', trackId, cls))).filter(publicEligible);
@@ -3831,7 +3846,7 @@ export default {
           await enrichAvatars(env.PITLANE, rows, 40);
           await attachPass(env.PITLANE, rows, 40); // v192
         }
-        return json(publicRows(rows), 200, headers);
+        return boardResponse(url, rows, headers);
       }
       if (req.method === 'POST' && m) {
         const denied = requireAuth(pilot, headers);
@@ -3850,10 +3865,10 @@ export default {
         // v97: every saved lap is bound to the active car (model + tyre); no car → not counted
         const myCar = await loadMyCar(env.PITLANE, pilot.id, ROOM_H);
         if (!myCar) return json({ error: 'car required', code: 'NO_CAR', hint: 'Это моя машина: выбери машину и резину' }, 409, headers);
-        if (!publicEligible(row)) return rejectRun('chip_unverified', headers);
-        { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
         row.car = myCar.model;
         row.tyre = myCar.tyre;
+        if (!publicEligible(row)) return personalOnly(row, headers);
+        { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
         if (myCar.carId) row.carId = myCar.carId;
         Object.assign(row, carClassStamp(myCar, row)); // v113: класс со слов пилота
         await applyWeather(env, row, res.geo); // v128
@@ -3892,7 +3907,7 @@ export default {
       if (m) {
         const disc = dragDisc(safeDecode(m[1]));
         if (req.method === 'GET') {
-          if (!disc) return json([], 200, headers);
+          if (!disc) return boardResponse(url, [], headers);
           const car = url.searchParams.get('car');
           const cls = clsParam(url); // v118: ?cls=c — зачёт C (телефон)
           let rows = (await readList(env.PITLANE, boardKey('drag', disc, cls))).filter(publicEligible).sort((a, b) => a.t - b.t);
@@ -3903,7 +3918,7 @@ export default {
           rows = rows.slice(0, 200);
           await enrichAvatars(env.PITLANE, rows, 40);
           await attachPass(env.PITLANE, rows, 40); // v205: Pass-косметика и в топах разгона
-          return json(publicRows(rows), 200, headers);
+          return boardResponse(url, rows, headers);
         }
         if (req.method === 'POST') {
           const denied = requireAuth(pilot, headers);
@@ -3917,7 +3932,7 @@ export default {
           const res = sanitizeDrag(body, { ...pilot, name: safeName(rec?.nick, '') || pilot.name }, disc);
           if (res.code) return rejectRun(res.code, headers);
           const row = res.row;
-          if (!publicEligible(row)) return rejectRun('chip_unverified', headers);
+          if (!publicEligible(row)) return personalOnly(row, headers);
           row.pilotId = pilot.id;
           if (rec?.city) row.city = rec.city; // v234
           { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }

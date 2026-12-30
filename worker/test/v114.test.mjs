@@ -1,5 +1,5 @@
 // v114: crews monthly season (sum of 3 best A/B laps; 0–100 ext ≥10 Hz «справочно») — node test/v114.test.mjs
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { dragBody } from './traces.mjs';

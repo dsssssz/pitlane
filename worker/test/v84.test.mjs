@@ -1,6 +1,6 @@
 globalThis.PL_PHONE_TOPS = true; // v247: по умолчанию телефон в топ не идёт — тут проверяется прежний зачёт C
 // v84: per-discipline straight-line tops + Paddock top-of-day — node test/v84.test.mjs
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 const worker = withAutoRefresh(rawWorker);
 import { MemKV } from './kvmock.mjs';
@@ -80,7 +80,7 @@ noPhone('GET /tops/drag', r.text);
 r = await call('GET', '/tops/drag/402m?car=g63');
 ok(r.data.length === 1 && r.data[0].carId === 'g63', 'car filter');
 r = await call('GET', '/tops/drag/402m?weather=dry');
-ok(r.data.length === 1 && r.data[0].name === 'Артём', 'weather filter');
+ok(r.data.length === 3, 'drag ignores lap weather');
 r = await call('GET', '/tops/drag/nope');
 ok(r.status === 200 && Array.isArray(r.data) && !r.data.length, 'unknown discipline GET → []');
 for (const d of ['0-50', '0-60', '80-120', '0-200', '200-300', '201m']) {

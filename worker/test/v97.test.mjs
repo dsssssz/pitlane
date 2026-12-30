@@ -70,8 +70,8 @@ await call('PUT', '/me/car', { token: A.token, body: { model: 'BMW M2 G87', tyre
 r = await call('POST', '/tops/lap/sochi', { token: B.token, body: lap(121000) });
 ok(r.status === 409 && r.data.code === 'NO_CAR', 'global lap without active car → 409 NO_CAR');
 r = await call('POST', '/tops/lap/sochi', { token: A.token, body: { ...lap(121000), car: 'Fake Car' } });
-const gRow = r.data.find((x) => x.t === '2:01.000');
-ok(r.status === 200 && gRow.car === 'BMW M2 G87' && gRow.tyre === 'Michelin PS4S', 'global lap bound to active car + tyre (client car ignored)');
+const gRow = r.data.personal;
+ok(r.status === 422 && r.data.code === 'chip_unverified' && gRow.t === '2:01.000' && gRow.car === 'BMW M2 G87' && gRow.tyre === 'Michelin PS4S', 'global lap bound to active car + tyre (client car ignored)');
 
 console.log('\n[rooms: create / members only / invite]');
 r = await call('POST', '/rooms', { body: { name: 'x' } });
@@ -129,7 +129,7 @@ ok(r.status === 402, 'top blocked');
 r = await call('GET', '/rooms/' + room.id + '/laps', { token: B.token });
 ok(r.status === 200 && r.data.laps.length === 4 && r.data.quota.locked, 'old laps still visible');
 r = await call('POST', '/tops/lap/sochi', { token: A.token, body: lap(118000) });
-ok(r.status === 200, 'global bot record stays free');
+ok(r.status === 422 && r.data.code === 'chip_unverified' && r.data.personal.ms === 118000, 'room quota does not block personal calculation');
 
 console.log('\n[Stars: счёт за сезон команды — убран в v206]');
 tgSent.length = 0;

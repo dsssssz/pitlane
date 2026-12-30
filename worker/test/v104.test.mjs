@@ -1,4 +1,4 @@
-globalThis.PL_PHONE_TOPS = true; // v247: по умолчанию телефон в топ не идёт — тут проверяется прежний зачёт C
+// Run with the production policy, including PHONE_TOPS=false.
 // v104: вход только с аккаунтом, access+refresh, серверный зачёт по сырым точкам, коды причин,
 // общий gps-core (интерполяция порогов) — node test/v104.test.mjs (MemKV, без прода)
 import rawWorker from '../src/index.js';
@@ -84,17 +84,17 @@ ok(r.status === 403, 'foreign pilotId in body → 403');
 
 console.log('\n[server-side grading: client gpsQ / valid / t ignored]');
 r = await call('POST', '/tops/drag/0-100', { token: A.token, body: { ...dragBody('0-100', 4.5), t: 2.0, gpsQ: 'A', valid: true } });
-ok(r.status === 200 && near(r.data.rows[0].t, 4.5, 0.06) && r.data.rows[0].gpsQ === 'A' && r.data.rows[0].hz === 10 && r.data.rows[0].src === 'ext', 'time & grade recomputed from points', r.data.rows?.[0]);
-ok(!('th' in r.data.rows[0]) && !('flags' in r.data.rows[0]) && !('trace' in r.data.rows[0]), 'public row: no trace / hash / flags');
+ok(r.status === 422 && r.data.code === 'chip_unverified' && near(r.data.personal.t, 4.5, 0.06) && r.data.personal.gpsQ === 'A' && r.data.personal.hz === 10 && r.data.personal.src === 'ext', 'time & grade recomputed from points', r.data.personal);
+ok(!('th' in r.data.personal) && !('flags' in r.data.personal) && !('trace' in r.data.personal), 'private result: no trace / hash / flags');
 const codes = [
   ['simulator', dragBody('0-100', 5, {}, { src: 'sim' }), 'simulator'],
   ['accuracy 30 m', dragBody('0-100', 5, {}, { acc: 30 }), 'gps_c'],
   ['no trace', { t: 4.0, gps: true, gpsQ: 'A', valid: true }, 'no_trace'],
 ];
-// v118: телефон 1 Гц и внешний 5 Гц больше не отказ — зачёт C (метка C, своя доска, A/B-доска не видит)
+// Both phone and low-frequency external traces are excluded from public ratings.
 for (const [label, body] of [['phone 1 Hz', dragBody('0-100', 5, {}, { src: 'phone', hz: 1, seed: 71 })], ['external 5 Hz', dragBody('0-100', 5, {}, { hz: 5, seed: 72 })]]) {
   r = await call('POST', '/tops/drag/0-100', { token: A.token, body });
-  ok(r.status === 200 && r.data.cls === 'c' && r.data.rows[0]?.gpsQ === 'C', label + ' → зачёт C', r.data);
+  ok(r.status === 422 && r.data.code === (body.trace.src === 'phone' ? 'phone_source' : 'low_hz'), label + ' excluded', r.data);
 }
 for (const [label, body, code] of codes) {
   r = await call('POST', '/tops/drag/0-100', { token: A.token, body });
@@ -113,7 +113,7 @@ for (const [label, body, code] of codes) {
 r = await call('POST', '/tops/lap/sochi', { token: A.token, body: lapBody('2:05.000', { how: 'manual' }) });
 ok(r.status === 422 && r.data.code === 'manual_finish', 'manual finish → manual_finish');
 r = await call('POST', '/tops/lap/sochi', { token: A.token, body: lapBody('2:05.000') });
-ok(r.status === 200 && r.data[0].ms === 125000 && r.data[0].track === 'sochi' && r.data[0].sectors.length === 3, 'auto S/F lap on calibrated Sochi accepted');
+ok(r.status === 422 && !r.data.stored && r.data.personal.ms === 125000 && r.data.personal.track === 'sochi' && r.data.personal.sectors.length === 3, 'auto S/F lap on calibrated Sochi recalculated');
 ok(!/"(?:-?\d+,){4}-?\d+"|"p":\[\[/.test(r.text) && !r.text.includes('trace'), 'lap top never returns raw points');
 r = await call('POST', '/tops/lap/moscow', { token: A.token, body: lapBody('2:05.000') });
 ok(r.status === 422 && r.data.code === 'track_uncalibrated', 'uncalibrated track → track_uncalibrated');

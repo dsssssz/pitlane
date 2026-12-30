@@ -30,21 +30,21 @@ await chip.send(JSON.stringify({ e: 'launch', id: 1 }));
 await chip.send(JSON.stringify({ e: 'mark', id: 2, k: '0-100', ms: 4500 }));
 await chip.send(JSON.stringify({ e: 'end', id: 3, vmax: 120 }));
 
-console.log('[чип подтверждает]');
-let r = await call('POST', '/tops/drag/0-100', { token: A.token, body: dragBody('0-100', 4.5) });
-ok(r.status === 200 && r.data.chip === 1, 'время совпало с отметкой чипа → chip=1', r.data);
-const row = (r.data.rows || []).find((x) => x.chip === 1);
-ok(!!row, 'в публичном топе поле chip');
-r = await call('POST', '/tops/drag/0-100', { token: A.token, body: dragBody('0-100', 4.5, { carId: 'other-car' }) });
-ok(r.status === 200 && r.data.chip === 0, 'одна отметка чипа зачитывается один раз', r.data);
-r = await call('POST', '/tops/drag/0-100', { token: A.token, body: dragBody('0-100', 5.2, { carId: 'car-3' }) });
-ok(r.status === 200 && r.data.chip === 0, 'время не совпало → chip=0 (в топе, но не «чип»)', r.data);
-r = await call('POST', '/tops/drag/0-100', { token: B.token, body: dragBody('0-100', 4.52) });
-ok(r.status === 200 && r.data.chip === 0, 'чужой чип не подтверждает (DO на пилота)', r.data);
-console.log('\n[совместимость]');
+// A matching split is useful telemetry, never authentication.
+import { chipAttest } from '../src/gpslive.js';
+for (const [pilot, t] of [[A, 4.5], [A, 4.5], [A, 5.2], [B, 4.52]]) {
+  const r = await call('POST', '/tops/drag/0-100', { token: pilot.token, body: dragBody('0-100', t, { chip: 1, verified: true }) });
+  ok(r.status === 422 && r.data.code === 'chip_unverified' && !r.data.stored, 'Wi-Fi cannot confer verification', r.data);
+}
+ok(!(await chipAttest(env, B.id, '0-100', 4.5)).ok, 'other account cannot claim split');
+ok(!(await chipAttest(env, A.id, '0-100', 5.2)).ok, 'wrong time cannot claim split');
+ok((await chipAttest(env, A.id, '0-100', 4.5)).ok, 'matching telemetry remains available');
+ok(!(await chipAttest(env, A.id, '0-100', 4.5)).ok, 'split consumed once');
+const board = await call('GET', '/tops/drag/0-100');
+ok(board.status === 200 && Array.isArray(board.data) && !board.data.length, 'no public chip row');
 const env2 = { ...env, GPS_LIVE: undefined };
 const r2 = await worker.fetch(new Request('https://api.test/tops/drag/0-100', { method: 'POST', headers: { Origin: 'https://dsssssz.github.io', 'Content-Type': 'application/json', 'CF-Connecting-IP': '10.231.9.9', Authorization: 'Bearer ' + A.token }, body: JSON.stringify(dragBody('0-100', 4.6, { carId: 'car-4' })) }), env2);
 const d2 = await r2.json();
-ok(r2.status === 200 && d2.ok && d2.chip === 0, 'без DO замер принимается, просто без «чип»', d2);
+ok(r2.status === 422 && d2.code === 'chip_unverified' && !d2.stored, 'no DO fails closed', d2);
 console.log(fails ? `\n${fails} FAILED` : '\nall v231 tests passed');
 process.exit(fails ? 1 : 0);

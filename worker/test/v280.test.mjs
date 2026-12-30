@@ -1,5 +1,5 @@
 // v280: вызов, сезон города, номер пилота, воронка — node test/v234.test.mjs
-import rawWorker from '../src/index.js';
+import rawWorker from './legacy-board.mjs';
 import { withAutoRefresh } from './autorefresh.mjs';
 import { MemKV } from './kvmock.mjs';
 import { dragBody } from './traces.mjs';
