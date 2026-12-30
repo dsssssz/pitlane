@@ -33,7 +33,7 @@
     <meta name="twitter:title" content="PITLANE — Замеряй. Сравнивай. Побеждай." />
     <meta name="twitter:description" content="Разгоны 0–100 и круги по GPS с проверкой на сервере. Честные топы — прямо в Telegram." />
     <meta name="twitter:image" content="https://dsssssz.github.io/pitlane/img/og-1200x630.jpg" />
-    <meta name="pitlane-build" content="v351" />
+    <meta name="pitlane-build" content="v352" />
     <script src="./upd.js"></script>
     <title>PITLANE — Замеряй. Сравнивай. Побеждай.</title>
     <link rel="preload" href="./fonts/golos/cyrillic-400-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -41,8 +41,8 @@
     <link rel="preload" href="./fonts/plex-mono/latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./fonts.css" />
     <link rel="preconnect" href="https://pitlane-api.pitlane-taksimaga.workers.dev" crossorigin />
-    <link rel="modulepreload" href="./b/app-XI4ARMYF.js" />
-    <link rel="stylesheet" href="./styles-9DA9D012.css" />
+    <link rel="modulepreload" href="./b/app-LFWJ5TY7.js" />
+    <link rel="stylesheet" href="./styles-D0FA7643.css" />
   </head>
   <body>
     <!-- v161: запуск — тёмный экран, волосок из центра, панели расходятся, слово PITLANE, интерфейс разъезжается по местам. Раз за сессию, тап — пропустить -->
@@ -297,46 +297,36 @@
             <h2 data-i18n="top.title">Топы</h2>
             <a class="method-link" href="./method.html" id="topsMethodLink">Методика</a>
           </div>
-          <!-- v272: «Гоночная линия» — закреплённый класс, карточки дисциплин, лидер, линия, подиум, твоя зона, нижняя панель фильтров -->
-          <div class="t72-pin">
-            <div class="seg-control tops-cls t72-cls" id="topsCls" role="tablist" aria-label="Класс зачёта">
-              <button type="button" class="seg-btn on" data-cls="ab" role="tab" aria-selected="true">Чип<small>A/B</small></button>
-              <button type="button" class="seg-btn" data-cls="c" role="tab" aria-selected="false">Телефон<small>C</small></button>
+          <div id="ratingTools">
+            <div class="ratingPair" role="group" aria-label="Рейтинг">
+              <button data-board="drag">Разгон</button><button data-board="lap">Круги</button>
             </div>
+            <input id="trackSearch" type="search" aria-label="Поиск трассы" placeholder="Поиск трассы" hidden>
+            <div class="ratingPair">
+              <select id="boardEvent" aria-label="Дисциплина"></select>
+              <select id="boardPeriod" aria-label="Период"><option value="all">Всё время</option><option value="today">Сегодня</option><option value="week">Неделя</option></select>
+            </div>
+            <div class="ratingPair">
+              <select id="boardGrade" aria-label="Класс GPS"><option value="ab">Чип A/B</option><option value="A">Чип A</option><option value="B">Чип B</option></select>
+              <button id="btnTopsMore" aria-haspopup="dialog" aria-expanded="false">Фильтры <span id="topsActive"></span></button>
+            </div>
+            <small id="boardSummary"></small>
           </div>
-          <div class="tops-chips t72-discs" id="topsChips" role="tablist" aria-label="Дисциплина"></div>
-          <div class="t72-dots" id="t72Dots" aria-hidden="true"></div>
-          <div class="t72-cap" id="topsTracksCap" hidden><span>Трасса</span></div>
-          <div class="tops-chips tops-tracks t72-tracks" id="topsTracks" role="tablist" aria-label="Трасса" hidden></div>
           <article class="tops-board-card t72-board">
-            <div class="tops-board-head t72-sr">
-              <h3 id="topsBoardTitle">0–100 км/ч</h3>
-              <span class="tiny muted" id="topsBoardSub">все машины · GPS A/B</span>
-            </div>
             <div class="tops-board-map track-map hidden" id="topsBoardMap" aria-hidden="true"></div>
             <div class="t72-lead" id="t72Lead" hidden></div>
             <div class="t72-line" id="t72Line" hidden></div>
             <div class="t72-season" id="t72Season" hidden></div>
             <ol id="topsBoard" class="tops-board t72-list" aria-live="polite"></ol>
           </article>
-          <div class="t72-bar" id="topsQuick">
-            <label class="tq-chip" id="tqCity"><input type="checkbox" id="topMyCityOnly" /><span>Мой город</span></label>
-            <label class="tq-chip" id="tqCar"><input type="checkbox" id="topMyCarOnly" /><span>Моя машина</span></label>
-            <button type="button" class="tq-chip t72-per-btn" id="tqPeriod">Всё время</button>
-            <button type="button" class="tq-chip t72-more-btn" id="btnTopsMore" aria-haspopup="dialog" aria-expanded="false">Ещё<span class="tops-active" id="topsActive"></span></button>
-          </div>
-          <div class="t72-sheet hidden" id="topsMore" role="dialog" aria-modal="true" aria-label="Ещё фильтры" aria-hidden="true">
+          <div class="t72-sheet hidden" id="topsMore" role="dialog" aria-modal="true" aria-label="Фильтры" aria-hidden="true">
             <div class="t72-sheet-bg" data-t72close></div>
             <div class="t72-sheet-panel">
               <div class="t72-grip" data-t72close></div>
-              <div class="t72-sheet-head"><b>Ещё фильтры</b><button type="button" class="t72-reset" id="topsReset">Сбросить</button></div>
+              <div class="t72-sheet-head"><b>Фильтры</b><button type="button" class="t72-reset" id="topsReset">Сбросить</button></div>
               <div class="tops-filters" id="topsMenuFilters">
-                <span class="t72-lab">Период</span>
-                <div class="seg-control tops-per t72-pills" id="topsPeriod" role="tablist" aria-label="Период">
-                  <button type="button" class="seg-btn" data-per="today" role="tab">Сегодня</button>
-                  <button type="button" class="seg-btn" data-per="week" role="tab">Неделя</button>
-                  <button type="button" class="seg-btn on" data-per="all" role="tab">Всё время</button>
-                </div>
+            <label class="tq-chip" id="tqCity"><input type="checkbox" id="topMyCityOnly" /><span>Мой город</span></label>
+            <label class="tq-chip" id="tqCar"><input type="checkbox" id="topMyCarOnly" /><span>Моя машина</span></label>
                 <div class="tops-weather t72-pills" id="topWeatherChips" role="group" aria-label="Погода кольца">
                   <span class="tops-weather-label t72-lab">Погода · круги</span>
                   <button type="button" class="wx-chip" data-wx="all">Любая</button>
@@ -344,7 +334,7 @@
                   <button type="button" class="wx-chip" data-wx="damp">Сыро</button>
                   <button type="button" class="wx-chip" data-wx="wet">Мокро</button>
                 </div>
-                <p class="tiny muted tops-weather-cap" id="topWeatherCaption">Показаны круги: сухо.</p>
+                <p class="tiny muted tops-weather-cap" id="topWeatherCaption" hidden>Показаны круги: сухо.</p>
                 <div class="tops-weather t72-pills" id="topTodChips" role="group" aria-label="Время суток">
                   <span class="tops-weather-label t72-lab">Время суток</span>
                   <button type="button" class="wx-chip on" data-tod="all">Любое</button>
@@ -363,7 +353,7 @@
                 <label class="tops-model t72-lab">Модель
                   <select id="topModelFilter"><option value="">Все модели</option></select>
                 </label>
-                <label class="tops-check"><input type="checkbox" id="topValidOnly" checked /> только валидные GPS</label>
+                <input type="checkbox" id="topValidOnly" checked disabled hidden />
                 <p class="tiny muted">Город: <button type="button" class="tops-city" id="topCitySet">указать</button></p>
               </div>
               <div class="tops-menu-links race-toolbar">
@@ -407,7 +397,7 @@
               </div>
             </div>
             <ol id="topSector" class="laps tops-pilot-list"></ol>
-            <p class="tiny muted" id="sectorTopsHint">пусто — проедь круг с чипом (зачёт A/B), сектора посчитаются сами</p>
+            <p class="tiny muted" id="sectorTopsHint">нет подтверждённых кругов, сектора посчитаются сами</p>
           </article>
 
           <details class="tops-classic card">
@@ -466,46 +456,6 @@
             <button type="button" class="pf6-pass" id="pf6Pass"></button>
             <button type="button" class="pf6-recap" id="pf6Recap"><span>Итоги сезона</span><i aria-hidden="true">›</i></button>
           </div>
-          <div class="pf6-list" id="pf6List">
-            <!-- v279: профиль — 5 пунктов: Машина, Журнал, Pass, Настройки, Помощь -->
-            <div class="pf6-g">
-              <button type="button" class="pf6-row" data-pf6="mycar"><i class="pf6-ic ic-g"></i><span class="pf6-k">Машина</span><span class="pf6-v" data-mycar-line>не выбрана</span><b class="pf6-ch"></b></button>
-              <button type="button" class="pf6-row" data-pf6="history"><i class="pf6-ic ic-b"></i><span class="pf6-k">Журнал</span><b class="pf6-ch"></b></button>
-            </div>
-            <!-- v298: подписка — одна тихая кнопка под ником (#pf6Pass), без золота -->
-            <div class="pf6-g">
-              <button type="button" class="pf6-row" data-pf6="settings"><i class="pf6-ic ic-x"></i><span class="pf6-k">Настройки</span><b class="pf6-ch"></b></button>
-              <button type="button" class="pf6-row" data-pf6="help"><i class="pf6-ic ic-f"></i><span class="pf6-k">Помощь</span><b class="pf6-ch"></b></button>
-            </div>
-          </div>
-          <div class="cta289" id="pfCta" hidden><b>Сделай первый замер — попадёшь в топ</b><button type="button" class="cta289-go" data-cta-go="run">К замеру</button></div>
-          <div class="pf6-legacy" hidden>
-            <img id="accAvatar" alt="" />
-            <input id="accAvatarIn" type="file" accept="image/*" hidden />
-            <input id="accNick" maxlength="24" />
-            <p id="accPhone">не вошли</p>
-          </div>
-          <!-- v192: витрина (машина сверху, награды только за время) + Paddock Pass (Stars, только внешний вид) -->
-          <section class="card sc92" id="sc92" aria-label="Витрина"></section>
-          <!-- v206: всё остальное — сгруппированными строками, как настройки Telegram -->
-          <!-- v148: всё остальное — в Профиле. Соревнования первыми -->
-          <section class="p48" id="p48" aria-label="Разделы" hidden>
-            <div class="p48-group p48-main">
-              <button type="button" class="p48-row p48-big" data-p48="tops"><span><b>Топы</b><small>Лучшие разгоны и круги по трассам</small></span><i aria-hidden="true"></i></button>
-            </div>
-            <!-- v154: остальные разделы — в меню ☰ (шапка справа) и во вкладке «Трек» -->
-          </section>
-          <article class="card music-card hidden" id="accMusic">
-            <h3>Музыка</h3>
-            <ul class="mu-list" data-mu-list></ul>
-            <p class="muted tiny" data-mu-hint></p>
-            <button type="button" class="go-btn mu-add" data-mu-add>Добавить трек</button>
-          </article>
-          
-          
-          
-          
-          <!-- Audio: JaimeLopes «Lambo Start Up Sound» Freesound #564373 — CC0 -->
           <form id="authForm" class="card auth-card">
             <h3 data-i18n="acc.login">Вход</h3>
             <p class="muted" data-i18n="acc.hint">Telegram нужен для топа и постов. Остальное работает без входа.</p>
@@ -537,6 +487,47 @@
             </div>
             <p class="tiny auth-legal">Входя, вы принимаете <a href="./terms.html">Соглашение</a> и <a href="./privacy.html">Политику конфиденциальности</a>.</p>
           </form>
+          <div class="pf6-list" id="pf6List">
+            <!-- v279: профиль — 5 пунктов: Машина, Журнал, Pass, Настройки, Помощь -->
+            <div class="pf6-g">
+              <button type="button" class="pf6-row" data-pf6="mycar"><i class="pf6-ic ic-g"></i><span class="pf6-k">Машина</span><span class="pf6-v" data-mycar-line>не выбрана</span><b class="pf6-ch"></b></button>
+              <button type="button" class="pf6-row" data-pf6="history"><i class="pf6-ic ic-b"></i><span class="pf6-k">Журнал</span><b class="pf6-ch"></b></button>
+            </div>
+            <!-- v298: подписка — одна тихая кнопка под ником (#pf6Pass), без золота -->
+            <div class="pf6-g">
+              <button type="button" class="pf6-row" data-pf6="settings"><i class="pf6-ic ic-x"></i><span class="pf6-k">Настройки</span><b class="pf6-ch"></b></button>
+              <button type="button" class="pf6-row" data-pf6="help"><i class="pf6-ic ic-f"></i><span class="pf6-k">Помощь</span><b class="pf6-ch"></b></button>
+            </div>
+          </div>
+          <div class="cta289" id="pfCta" hidden><b>Личные замеры — только на закрытой трассе</b><button type="button" class="cta289-go" data-cta-go="run">К замеру</button></div>
+          <div class="pf6-legacy" hidden>
+            <img id="accAvatar" alt="" />
+            <input id="accAvatarIn" type="file" accept="image/*" hidden />
+            <input id="accNick" maxlength="24" />
+            <p id="accPhone">не вошли</p>
+          </div>
+          <!-- v192: витрина (машина сверху, награды только за время) + Paddock Pass (Stars, только внешний вид) -->
+          <section class="card sc92" id="sc92" aria-label="Витрина"></section>
+          <!-- v206: всё остальное — сгруппированными строками, как настройки Telegram -->
+          <!-- v148: всё остальное — в Профиле. Соревнования первыми -->
+          <section class="p48" id="p48" aria-label="Разделы" hidden>
+            <div class="p48-group p48-main">
+              <button type="button" class="p48-row p48-big" data-p48="tops"><span><b>Топы</b><small>Лучшие разгоны и круги по трассам</small></span><i aria-hidden="true"></i></button>
+            </div>
+            <!-- v154: остальные разделы — в меню ☰ (шапка справа) и во вкладке «Трек» -->
+          </section>
+          <article class="card music-card hidden" id="accMusic">
+            <h3>Музыка</h3>
+            <ul class="mu-list" data-mu-list></ul>
+            <p class="muted tiny" data-mu-hint></p>
+            <button type="button" class="go-btn mu-add" data-mu-add>Добавить трек</button>
+          </article>
+          
+          
+          
+          
+          <!-- Audio: JaimeLopes «Lambo Start Up Sound» Freesound #564373 — CC0 -->
+
           <p class="muted" id="accPhoneStatus">не вошли</p>
           <p class="tiny" id="accPlan"></p>
           <div class="acc-crew-row" hidden>
@@ -673,17 +664,13 @@
         </nav>
         <div class="n3-grid" id="n3Grid" role="menu" aria-label="Ещё">
           <button type="button" class="n3-act" data-act="lap" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18c0-4 2.5-5.5 5.5-5.5S15 11 15 8s2.2-3.5 4.5-2.5"/><circle cx="5" cy="18" r="1.6"/><path d="M15.5 18h4M17.5 16v4"/></svg></i><span>Трек</span></button>
-          <button type="button" class="n3-act" data-act="zamer" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 13l4-4"/><path d="M12 5.5V3.8"/></svg></i><span>Старт</span></button>
           <button type="button" class="n3-act" data-act="duel" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3"/><circle cx="16" cy="12" r="3"/><path d="M11 12h2"/></svg></i><span>Вызов</span></button>
-          <button type="button" class="n3-act" data-act="car" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16l1.5-5h11L19 16"/><path d="M7 16v2.5M17 16v2.5"/><circle cx="8.5" cy="18.5" r="1.4"/><circle cx="15.5" cy="18.5" r="1.4"/><path d="M12 6v6M9 9h6"/></svg></i><span>Машина</span></button>
-          <button type="button" class="n3-act" data-act="share" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8l5-5M21 3h-5.5V8M9 7H6.5A2.5 2.5 0 0 0 4 9.5v9A2.5 2.5 0 0 0 6.5 21h9a2.5 2.5 0 0 0 2.5-2.5V15"/></svg></i><span>Поделиться</span></button>
-          <button type="button" class="n3-act" data-act="profile" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.2"/><path d="M5.5 19c1.2-3.2 3.2-4.8 6.5-4.8S17.3 15.8 18.5 19"/></svg></i><span>Профиль</span></button>
-          <button type="button" class="n3-act" data-act="settings" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 2.6h2.6l.35 2.15c.62.16 1.2.42 1.73.77l1.9-1.12 1.84 1.84-1.12 1.9c.35.53.61 1.11.77 1.73L22 10.7v2.6l-2.15.35c-.16.62-.42 1.2-.77 1.73l1.12 1.9-1.84 1.84-1.9-1.12c-.53.35-1.11.61-1.73.77L13.3 22h-2.6l-.35-2.15a7.2 7.2 0 0 1-1.73-.77l-1.9 1.12-1.84-1.84 1.12-1.9a7.2 7.2 0 0 1-.77-1.73L2 13.3v-2.6l2.15-.35c.16-.62.42-1.2.77-1.73l-1.12-1.9 1.84-1.84 1.9 1.12c.53-.35 1.11-.61 1.73-.77z"/><circle cx="12" cy="12" r="3.1"/></svg></i><span>Настройки</span></button>
-          <button type="button" class="n3-act" data-act="journal" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></i><span>Журнал</span></button>
           <button type="button" class="n3-act" data-act="ghost" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11c0-3.4 2.6-6.5 6-6.5s6 3.1 6 6.5v8.2c0 .7-.8 1-1.3.5l-1.7-1.7-1.7 1.7a.7.7 0 0 1-1 0L11 18.5 9.3 20.2a.7.7 0 0 1-1 0L6.6 18.5 5.3 19.8c-.5.5-1.3.2-1.3-.5z"/><path d="M10 10.5h.01M14 10.5h.01"/></svg></i><span>Призрак</span></button>
+          <button type="button" class="n3-act" data-act="journal" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></svg></i><span>Журнал</span></button>
           <button type="button" class="n3-act" data-act="video" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="13" height="11" rx="2"/><path d="M16.5 10.5l4-2.5v8l-4-2.5z"/></svg></i><span>Видео</span></button>
-          <button type="button" class="n3-act" data-act="help" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.2 3L12 13.8"/><path d="M12 17h.01"/></svg></i><span>Помощь</span></button>
-          <button type="button" class="n3-act n3-act-ghost" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" class="n3-act" data-act="share" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8l5-5M21 3h-5.5V8M9 7H6.5A2.5 2.5 0 0 0 4 9.5v9A2.5 2.5 0 0 0 6.5 21h9a2.5 2.5 0 0 0 2.5-2.5V15"/></svg></i><span>Поделиться</span></button>
+          <button type="button" class="n3-act" data-act="car" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16l1.5-5h11L19 16"/><path d="M7 16v2.5M17 16v2.5"/><circle cx="8.5" cy="18.5" r="1.4"/><circle cx="15.5" cy="18.5" r="1.4"/><path d="M12 6v6M9 9h6"/></svg></i><span>Машина</span></button>
+          <button type="button" class="n3-act" data-act="chip" role="menuitem"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg></i><span>Чип</span></button>
         </div>
         <button type="button" class="n3-fab" id="n3Fab" aria-label="Ещё" aria-haspopup="true" aria-expanded="false" aria-controls="n3Grid">
           <svg viewBox="0 0 24 24" id="n3FabIcon" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -1002,11 +989,13 @@
         <header class="ds-sheet-hd"><b>Чем мерить</b><button type="button" class="ds-sheet-x pl-x pl-inline" id="gps61Close" data-close61 aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
         <div class="ds-sheet-body">
           <article class="card ext-gps-card" id="extGpsCard">
-            <h3>Чем мерить</h3>
+            <p class="tiny">Телефон — справочно, для личной истории. Для зачёта нужен подтверждённый чип. Публикация приостановлена.</p>
+            <p class="tiny">Выбери Wi-Fi и разреши доступ к геопозиции. Включи точку доступа с интернетом. На iPhone используй режим модема, в Safari Bluetooth не требуется. Если нет связи, проверь питание и сеть, затем снова выбери Wi-Fi. Дождись фиксации GPS на открытой площадке.</p>
+            <button id="buyGps" class="share-hud-btn">Купить чип</button>
             <div class="ext-gps-src" role="group" aria-label="Источник GPS">
               <button type="button" data-gps-src="phone" class="on" aria-pressed="true">Телефон</button>
-              <button type="button" data-gps-src="ble" aria-pressed="false">Внешний GPS (PITLANE GPS)</button>
-              <button type="button" data-gps-src="wifi" aria-pressed="false">Внешний GPS (Wi-Fi)</button>
+              <button type="button" data-gps-src="ble" aria-pressed="false">Bluetooth</button>
+              <button type="button" data-gps-src="wifi" aria-pressed="false">Уже есть чип — подключить по Wi-Fi</button>
               <button type="button" data-gps-src="sim" aria-pressed="false">Симулятор</button>
             </div>
             <div class="ext-gps-rate hidden" id="extGpsRate" role="group" aria-label="Частота приёмника">
@@ -1036,12 +1025,11 @@
                   <li>Впишите имя iPhone (Настройки → Основные → Об этом устройстве → Имя), пароль режима модема и код. «Сохранить».</li>
                   <li>Выйдите из сети PITLANE-GPS. Настройки → Режим модема → включите «Разрешать другим» и «Максимальная совместимость» (2.4 ГГц). Не закрывайте этот экран, пока чип не подключится.</li>
                   <li>Индикатор связи на чипе горит голубым — поток идёт. Здесь появится «чип в сети».</li>
-                  <li>Едем: стоите — замер сам вооружается, трогаетесь — отметки всплывают, начали сбавлять — итог.</li>
+                  <li>Замеры проводи только на закрытой трассе или автодроме.</li>
                 </ol>
               </details>
               <label class="wifi-hap tiny"><input type="checkbox" id="markHaptic" /> Короткая вибрация на отметке</label>
             </div>
-            <p class="tiny muted">PITLANE GPS, до 25 Гц. Android + Chrome — Bluetooth, iPhone и Telegram — Wi-Fi через модем. Топ разгонов — только с чипа, после проверки сервером. Телефон и симулятор — в личную историю.</p>
           </article>        </div>
       </div>
     </div>
@@ -1355,6 +1343,6 @@
     </div>
 
     
-    <script type="module" src="./b/app-XI4ARMYF.js"></script>
+    <script type="module" src="./b/app-LFWJ5TY7.js"></script>
   </body>
 </html>

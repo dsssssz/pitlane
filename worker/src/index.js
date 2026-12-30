@@ -612,6 +612,15 @@ function rejectRun(code, headers) {
 }
 
 /** Public tops: GPS + valid !== false; A/B preferred (C kept only if valid true and no teleport). */
+// A trace grade and a matching Wi-Fi split cannot establish device identity.
+// No trusted hardware verifier exists yet. Never accept a client/KV flag as proof.
+// Keep legacy personal history readable and reject before any ranking side effects.
+const verifyDeviceOrigin = null;
+function publicEligible(row) {
+  return isValidGpsRow(row) && row.src === 'ext' && row.cls !== 'c'
+    && verifyDeviceOrigin?.(row) === true;
+}
+
 function isValidGpsRow(r) {
   // v104: в выдачу — только строки, зачтённые сервером по сырым точкам (srv:1, A/B). Старые строки
   // без серверной оценки не удаляются, а скрываются (их число посчитано read-only для отчёта).
@@ -642,13 +651,14 @@ function sanitizeWeather(v) {
 const PUBLIC_ROW_FIELDS = ['pn', 'sw', 
   'car', 't', 'gps', 'valid', 'gpsQ', 'src', 'n', 'avgAcc', 'hz', 'weather', 'wx', 'track',
   'dist', 'slipAvg', 'sectors', 'ms', 'at', 'avatar', 'sector', 'carId', 'disc', 'ghost', 'tyre',
-  'prep', 'tyreT', 'cls', 'asC', 'pp', 'chip', 'city',
+  'prep', 'tyreT', 'cls', 'asC', 'pp', 'city',
 ];
 
 /** Whitelisted public tops row (straight / lap / sector / duel run). No phone, ever. */
 function publicTopRow(r) {
   if (!r || typeof r !== 'object') return null;
   const out = { name: safeName(r.name) };
+  if (publicEligible(r)) { out.chip = 1; out.verified = true; }
   for (const k of PUBLIC_ROW_FIELDS) {
     if (r[k] !== undefined && r[k] !== null) out[k] = r[k];
   }
@@ -1088,13 +1098,13 @@ function sanitizeRunAtt(r) {
 }
 function publicRunAtt(r) {
   const x = sanitizeRunAtt(r); if (!x) return null;
-  return { ...x, ...(r.ok === 1 ? { ok: 1 } : {}) };
+  return { ...x, ...(r.ok === 1 && publicEligible(r) ? { ok: 1 } : {}) };
 }
 /** v258: замер подтверждается, если такой же результат пилота лежит в топе (A/B или C). Источник — из строки топа. */
 async function verifyRunAtt(kv, pid, run) {
   for (const c of ['ab', 'c']) {
     const rows = await readList(kv, boardKey('drag', run.d, c));
-    const r = rows.find((x) => x && x.pilotId === pid && Math.abs(Number(x.t) - run.t) < 0.006);
+    const r = rows.find((x) => publicEligible(x) && x.pilotId === pid && Math.abs(Number(x.t) - run.t) < 0.006);
     if (r) { run.ok = 1; run.src = r.src === 'ext' ? 'chip' : 'phone'; if (!run.car && typeof r.car === 'string') run.car = cleanLabel(r.car, 60); return run; }
   }
   run.src = 'phone'; // неподтверждённый — никогда не «чип»
@@ -1858,7 +1868,7 @@ function prepFilter(q) {
   }
 }
 function isStockRow(r) {
-  return isValidGpsRow(r) && r.prep === 'stock' && r.tyreT === 'street';
+  return publicEligible(r) && r.prep === 'stock' && r.tyreT === 'street';
 }
 function sameModel(r, carId, model) {
   if (carId && r.carId) return r.carId === carId;
@@ -3738,11 +3748,9 @@ export default {
       if (req.method === 'GET' && m) {
         const carId = safeDecode(m[1]);
         if (!slugOk(carId)) return json([], 200, headers);
-        const wx = sanitizeWeather(url.searchParams.get('weather'));
         let rows = (await readList(env.PITLANE, `straight:${carId}`))
-          .filter(isValidGpsRow)
+          .filter(publicEligible)
           .sort((a, b) => a.t - b.t);
-        if (wx) rows = rows.filter((r) => r && r.weather === wx);
         return json(publicRows(rows), 200, headers);
       }
       if (req.method === 'POST' && m) {
@@ -3756,6 +3764,7 @@ export default {
         const res = sanitizeStraight(body, pilot);
         if (res.code) return rejectRun(res.code, headers);
         const row = res.row;
+        if (!publicEligible(row)) return rejectRun('chip_unverified', headers);
         { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
         // reject forged pilot ids in body
         if (body?.pilotId && String(body.pilotId) !== pilot.id) {
@@ -3789,7 +3798,7 @@ export default {
         await upsertDrag(env.PITLANE, '0-100', { ...row, carId, disc: '0-100' }, (b, a, k) => defer(dragOvertake(env, '0-100', k, b, a, pilot.id)));
         await seasonRecord0100(env.PITLANE, row, ROOM_H); // v114
         await after280();
-        return json(publicRows(rows.filter(isValidGpsRow)), 200, headers);
+        return json(publicRows(rows.filter(publicEligible)), 200, headers);
       }
 
       // —— Tops lap ——
@@ -3813,7 +3822,7 @@ export default {
         if (!slugOk(trackId)) return json([], 200, headers);
         const wx = sanitizeWeather(url.searchParams.get('weather'));
         const cls = clsParam(url); // v118: ?cls=c — зачёт C (телефон)
-        let rows = (await readList(env.PITLANE, boardKey('lap', trackId, cls))).filter(cls === 'c' ? isClassCRow : isValidGpsRow);
+        let rows = (await readList(env.PITLANE, boardKey('lap', trackId, cls))).filter(publicEligible);
         if (wx) rows = rows.filter((r) => r && r.weather === wx);
         rows = rows.filter(prepFilter(url.searchParams.get('prep')));
         rows = rows.filter(cityFilter(url)); // v234
@@ -3841,6 +3850,7 @@ export default {
         // v97: every saved lap is bound to the active car (model + tyre); no car → not counted
         const myCar = await loadMyCar(env.PITLANE, pilot.id, ROOM_H);
         if (!myCar) return json({ error: 'car required', code: 'NO_CAR', hint: 'Это моя машина: выбери машину и резину' }, 409, headers);
+        if (!publicEligible(row)) return rejectRun('chip_unverified', headers);
         { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
         row.car = myCar.model;
         row.tyre = myCar.tyre;
@@ -3874,7 +3884,7 @@ export default {
         if (row.valid && (row.gpsQ === 'A' || row.gpsQ === 'B')) {
           await rememberPilotMeta(env.PITLANE, row.pilotId, row.name, av);
         }
-        return json(publicRows(rows.filter(isValidGpsRow)), 200, headers);
+        return json(publicRows(rows.filter(publicEligible)), 200, headers);
       }
 
       // —— v84: Tops by straight-line discipline (global board, all cars) ——
@@ -3883,15 +3893,14 @@ export default {
         const disc = dragDisc(safeDecode(m[1]));
         if (req.method === 'GET') {
           if (!disc) return json([], 200, headers);
-          const wx = sanitizeWeather(url.searchParams.get('weather'));
           const car = url.searchParams.get('car');
           const cls = clsParam(url); // v118: ?cls=c — зачёт C (телефон)
-          let rows = (await readList(env.PITLANE, boardKey('drag', disc, cls))).filter(cls === 'c' ? isClassCRow : isValidGpsRow).sort((a, b) => a.t - b.t);
-          if (wx) rows = rows.filter((r) => r && r.weather === wx);
+          let rows = (await readList(env.PITLANE, boardKey('drag', disc, cls))).filter(publicEligible).sort((a, b) => a.t - b.t);
           if (car && slugOk(car)) rows = rows.filter((r) => r && r.carId === car);
           rows = rows.filter(prepFilter(url.searchParams.get('prep')));
           rows = rows.filter(cityFilter(url)); // v234
-          rows = rows.slice(0, 100);
+          // Keep up to the stored board limit so model/time filters precede the UI top 100.
+          rows = rows.slice(0, 200);
           await enrichAvatars(env.PITLANE, rows, 40);
           await attachPass(env.PITLANE, rows, 40); // v205: Pass-косметика и в топах разгона
           return json(publicRows(rows), 200, headers);
@@ -3908,6 +3917,7 @@ export default {
           const res = sanitizeDrag(body, { ...pilot, name: safeName(rec?.nick, '') || pilot.name }, disc);
           if (res.code) return rejectRun(res.code, headers);
           const row = res.row;
+          if (!publicEligible(row)) return rejectRun('chip_unverified', headers);
           row.pilotId = pilot.id;
           if (rec?.city) row.city = rec.city; // v234
           { const g = await guardRun(env, req, row, pilot.id, headers); if (g) return g; }
@@ -3927,7 +3937,7 @@ export default {
           try { await citySeasonRecord(env.PITLANE, row, disc, safeName(rec?.nick, '') || pilot.name, ROOM_H); } catch (_) {} // v280
           let chal = null;
           if (body?.chal) { try { chal = await chalOnDrag(env, ROOM_H, String(body.chal), disc, row, safeName(rec?.nick, '') || pilot.name, (to, x) => tgNotify(env, to, chalMsg(x), 'challenge', 'chal:' + x.id + ':' + pilot.id)); } catch (_) {} } // v280
-          const rows = (await readList(env.PITLANE, boardKey('drag', disc, c ? 'c' : 'ab'))).filter(c ? isClassCRow : isValidGpsRow).sort((a, b) => a.t - b.t);
+          const rows = (await readList(env.PITLANE, boardKey('drag', disc, c ? 'c' : 'ab'))).filter(publicEligible).sort((a, b) => a.t - b.t);
           return json({ ok: true, cls: c ? 'c' : 'ab', stored, chip: row.chip ?? null, valid: row.valid, wx: row.wx ? publicWx(row.wx) : null, rows: publicRows(rows.slice(0, 50)), ...(chal ? { chal } : {}) }, 200, headers);
         }
       }
@@ -3956,7 +3966,7 @@ export default {
         if (!slugOk(trackId)) return json({ trackId: null, sectors: [[], [], []] }, 200, headers);
         const sectorParam = url.searchParams.get('sector');
         const wx = sanitizeWeather(url.searchParams.get('weather'));
-        let rows = (await readList(env.PITLANE, `lap:${trackId}`)).filter(isAbLapRow);
+        let rows = (await readList(env.PITLANE, `lap:${trackId}`)).filter(publicEligible);
         if (wx) rows = rows.filter((r) => r && r.weather === wx);
         if (sectorParam == null || sectorParam === '' || sectorParam === 'all') {
           const sectors = [];

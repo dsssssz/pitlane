@@ -10589,7 +10589,7 @@ html:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) {
   --n3-pill-r: 24px;
   --n3-fab: 48px;
   --n3-gap: 7px;
-  --n3-open-h: 252px;
+  --n3-open-h: 176px;
   --n3-open-r: 34px;
   --n3-glass: rgba(28, 28, 30, 0.88);
   --n3-line: rgba(255, 255, 255, 0.14);
@@ -10603,7 +10603,7 @@ html:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) {
     --n3-pill-r: 23px;
     --n3-fab: 46px;
     --n3-gap: 7px;
-    --n3-open-h: 228px;
+    --n3-open-h: 166px;
     --n3-open-r: 30px;
   }
 }
@@ -10855,7 +10855,7 @@ html:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) #n3Grid {
   max-width: none !important;
   display: grid !important;
   grid-template-columns: repeat(4, 1fr) !important;
-  grid-template-rows: repeat(3, 1fr) !important;
+  grid-template-rows: repeat(2, 1fr) !important;
   gap: 8px 6px !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -11352,4 +11352,35 @@ html.tb348:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#
 }
 html.tb348:not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_):not(#_) .n3-dock.is-open .n3-act.is-on i {
   background: rgb(255 255 255 / 0.16) !important;
+}
+
+/* Compact ratings */
+#ratingTools { display:grid; gap:7px; padding:4px 0 8px; }
+#ratingTools .ratingPair { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:7px; }
+#ratingTools .ratingPair:first-child { grid-template-columns:1fr 1fr; }
+#ratingTools :is(button,input,select) { width:100%; min-width:0; min-height:44px; padding:0 10px; font:600 14px var(--font-ui); color:white; background:#19191b; border:1px solid #333337; border-radius:12px; color-scheme:dark; text-overflow:ellipsis; }
+#ratingTools button[aria-pressed=true] { background:#de1f2c; border-color:#ff3440; }
+#ratingTools select { appearance:auto; }
+#boardSummary { color:#ccc; overflow-wrap:anywhere; }
+#boardSummary:empty { display:none; }
+/* Important layer precedes legacy high-specificity !important rules. */
+@layer rating {
+  #topWeatherChips[hidden], #topWeatherCaption, #n3Grid .n3-act-ghost,
+  #view-account.guest :is(#pf6Hero,#sc92,#pfCta,#pf6PassTile,#pf6EditBtn,#authForm h3,#authForm [data-i18n="acc.hint"]),
+  #view-account #authProviders .hidden { display:none !important; }
+  #view-account #btnTgLogin:not(.hidden) { background:#eee !important; color:#111 !important; }
+  #topsMore .t72-sheet-panel {
+    display:flex !important; flex-direction:column; max-height:min(86dvh,780px) !important;
+    padding-bottom:calc(12px + var(--sab, 0px)) !important;
+  }
+  #topsMenuFilters { overflow-y:auto; overscroll-behavior:contain; min-height:0; }
+  #topsMore .t72-sheet-panel > :not(#topsMenuFilters) { flex-shrink:0; }
+  #topsMore #topsShow { margin-top:4px !important; }
+  #topsMore :is(button,select,label) { min-height:44px !important; }
+  #topsMore .t72-lab { color:#bdbdc4 !important; }
+  #topsMenuFilters .tq-chip { display:inline-flex; align-items:center; gap:6px; }
+  #topsBoard .t72-empty button { min-height:44px; }
+  #topsBoard .t317-gap-big { font-size:24px !important; }
+  #topsBoard .t317-pin { bottom:calc(88px + var(--sab,0px)) !important; }
+  #topsMore .tops-menu-links { margin:0 !important; }
 }
